@@ -7,9 +7,13 @@
 <meta name="description" content="Watch orders being offered to riders, accepted and delivered, with both dispatch guarantees checked every second.">
 <meta name="theme-color" content="#12372A">
 <link rel="icon" href="/demo/mark.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="preload" href="/fonts/khand-latin-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/mukta-latin-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/demo/demo.css">
+<link rel="modulepreload" href="/demo/map.js">
+<link rel="modulepreload" href="/demo/glyphs.js">
+<link rel="preload" href="/demo/ahmedabad.json" as="fetch" crossorigin>
 <script type="module" src="/demo/demo.js"></script>
 </head>
 <body>
@@ -38,7 +42,7 @@
 
     <section id="invite" class="invite" aria-labelledby="invite-title" hidden>
       <img src="/demo/mark.svg" alt="" width="56" height="64">
-      <h2 id="invite-title">Dinner time in Jaipur</h2>
+      <h2 id="invite-title">Dinner time in Ahmedabad</h2>
       <p id="invite-words"></p>
       <button class="primary" type="submit" form="controls">Start run</button>
     </section>

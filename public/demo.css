@@ -52,17 +52,19 @@ a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px; 
 .field { position: relative; overflow: hidden; background: var(--land); color: var(--vine); color-scheme: light; }
 #map, .map-base { position: absolute; inset: 0; }
 .map-base { z-index: 0; background: var(--land); font-family: var(--body); }
-.map-base.over, .map-base.over .leaflet-grab { cursor: pointer; }
-.map-canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
-/* Streets step back: one green ink on tinted paper, so that only the riders have colour. */
-.map-base .leaflet-tile-pane { mix-blend-mode: multiply; opacity: 0.5; filter: grayscale(1) contrast(1.05) brightness(1.06) sepia(0.35) hue-rotate(75deg); }
-.map-base .leaflet-bar { border: 0; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px rgb(18 55 42 / 0.14), 0 2px 6px rgb(18 55 42 / 0.16); }
-.map-base .leaflet-bar a { width: 36px; height: 36px; border-color: rgb(18 55 42 / 0.14); color: var(--vine); font: 500 24px/35px var(--display); }
-.map-base .leaflet-bar a:hover { background: #eef4ef; }
-.map-base .leaflet-bar a.leaflet-disabled { color: #a9bfb2; background: var(--paper); }
-.map-base .leaflet-right .leaflet-control-zoom { margin: 0 14px 12px 0; }
-.map-base .leaflet-control-attribution { padding: 2px 8px; background: rgb(255 255 255 / 0.8); font: 400 11px/1.5 var(--body); color: var(--vine); }
-.map-base .leaflet-control-attribution a { color: var(--vine); text-decoration: underline; }
+.map-base { cursor: grab; touch-action: none; user-select: none; }
+.map-base.over { cursor: pointer; }
+.map-base.held { cursor: grabbing; }
+.map-base:focus-visible { outline-offset: -3px; }
+.map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.zoomer { position: absolute; right: 14px; bottom: 38px; z-index: 2; border-radius: 6px; overflow: hidden; background: var(--paper); box-shadow: 0 0 0 1px rgb(18 55 42 / 0.14), 0 2px 6px rgb(18 55 42 / 0.16); }
+.zoomer button { display: block; width: 36px; height: 36px; padding: 0; border: 0; background: none; color: var(--vine); font: 500 24px/38px var(--display); }
+.zoomer button + button { border-top: 1px solid rgb(18 55 42 / 0.14); }
+.zoomer button:hover:enabled { background: #eef4ef; }
+.zoomer button:disabled { color: #a9bfb2; }
+.zoomer button:focus-visible { outline-offset: -3px; }
+.credit { position: absolute; right: 0; bottom: 0; z-index: 2; padding: 2px 8px; background: rgb(255 255 255 / 0.8); font-size: 11px; line-height: 1.5; }
+.credit a { color: inherit; text-decoration: underline; }
 
 .key {
   position: absolute; left: 14px; bottom: 14px; z-index: 2; max-width: calc(100% - 230px);
@@ -149,8 +151,8 @@ a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px; 
 .panel > * { flex: none; }
 .panel h2 { font-size: 19px; font-weight: 500; }
 .masthead { display: flex; align-items: center; gap: 10px; }
-.masthead h1 { padding-top: 3px; font-size: 31px; line-height: 1; }
-.masthead nav { display: flex; gap: 18px; margin-left: auto; padding-top: 5px; }
+.masthead h1 { padding-top: 3px; font-size: 31px; line-height: 1; white-space: nowrap; }
+.masthead nav { display: flex; gap: 18px; margin-left: auto; padding-top: 5px; white-space: nowrap; }
 .masthead a { text-decoration-color: var(--vine-soft); }
 .masthead a:hover { text-decoration-color: var(--plate); }
 
@@ -322,7 +324,7 @@ i[data-state='assigned'] { background-size: 4px 5px; }
   .latency { order: 6; }
   .log { order: 7; min-height: 0; }
   .panel > *, .stage > * { flex: none; }
-  .key, .map-base .leaflet-control-zoom { display: none; } /* two fingers do it */
+  .key, .zoomer { display: none; } /* two fingers do it */
   .legend { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; width: 100%; gap: 3px 12px; margin-top: 4px; }
   .feed-frame { flex: none; }
   .feed { max-height: 440px; }
@@ -338,7 +340,7 @@ i[data-state='assigned'] { background-size: 4px 5px; }
   .bill div { padding: 1px 0; }
   .receipt #receipt-when { padding-bottom: 8px; }
   .bill-total { padding: 9px 0 11px; font-size: 22px; }
-  .receipt .sheet { padding: 14px 20px 24px; }
+  .receipt .sheet { padding: 12px 20px 22px; scrollbar-width: none; }
   .invite { padding: 20px 20px 22px; }
   .invite img { width: 42px; height: 48px; }
   .invite h2 { margin-top: 10px; font-size: 31px; }
@@ -355,6 +357,8 @@ i[data-state='assigned'] { background-size: 4px 5px; }
 }
 
 @media (max-width: 400px) {
+  .masthead h1 { font-size: 27px; }
+  .masthead nav { gap: 14px; }
   .order-line { gap: 4px 5px; font-size: 19px; }
   .order-line input { width: 40px; font-size: 19px; }
   .actions { gap: 8px; }

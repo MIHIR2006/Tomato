@@ -3,9 +3,13 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { config } from '../../config.ts';
 import { haversineKm, offsetPoint, type Point } from '../../lib/geo.ts';
+import { ahmedabadStreets } from './streets.ts';
 
-/** Far from the default test city, so demo riders never compete for anyone else's orders. */
-export const DEMO_CENTRE: Point = { lat: 26.9124, lng: 75.7873 };
+/**
+ * Law Garden, Ahmedabad, in the middle of the map in public/ahmedabad.json. Far from
+ * the default test city, so demo riders never compete for anyone else's orders.
+ */
+export const DEMO_CENTRE: Point = { lat: 23.0262, lng: 72.5609 };
 
 /** Beyond any search radius. */
 const RIDER_HOME = offsetPoint(DEMO_CENTRE, 60, 270);
@@ -17,8 +21,8 @@ const RIDER_CAPACITY = 2;
 const ARRIVAL_SHARE = 0.45;
 /** Added to `seconds` before the run is cut off, whatever is still open. */
 const GRACE_MS = 90_000;
-/** Waiting 10 s counts as being 100 m closer, or a far pickup would lose to every new one nearby. */
-const WAIT_CREDIT_KM_PER_MS = 0.00001;
+/** Waiting 10 s counts as being 60 m closer, or a far pickup would lose to every new one nearby. */
+const WAIT_CREDIT_KM_PER_MS = 0.000006;
 const IGNORE_RATE = 0.05;
 const DOUBLE_TAP_RATE = 0.2;
 
@@ -26,12 +30,12 @@ const DOUBLE_TAP_RATE = 0.2;
 const DROP_ADDRESS = 'Tomato Live demo city';
 
 const KITCHENS = [
-  'Pink City Thali', 'Masala Dosa Corner', 'Rajwada Chaat', 'Kachori & Lassi',
-  'Biryani Junction', 'Kulfi Point', 'Momo Stall', 'Tandoor Lane',
+  'Dhokla Corner', 'Dabeli Junction', 'Fafda House', 'Thali Ghar',
+  'Khichu Stall', 'Kulfi Point', 'Dosa Counter', 'Tandoor Lane',
 ];
 const DISHES: Array<[name: string, price: number]> = [
-  ['Dal baati churma', 220], ['Paneer tikka roll', 160], ['Masala dosa', 120], ['Pyaaz kachori', 60],
-  ['Veg biryani', 210], ['Laal maas', 340], ['Mango lassi', 80], ['Chole bhature', 150],
+  ['Gujarati thali', 260], ['Khaman dhokla', 80], ['Fafda jalebi', 90], ['Kutchi dabeli', 40],
+  ['Undhiyu puri', 220], ['Masala dosa', 120], ['Paneer tikka roll', 160], ['Mango chaas', 50],
 ];
 
 export type CityOptions = { riders: number; orders: number; seconds: number };
@@ -58,6 +62,8 @@ export type City = {
    */
   sendRidersHome(): Promise<void>;
   nextStopOf(riderId: string): Stop | null;
+  /** The turns between a rider's last ping and that stop, which comes last. */
+  wayOf(riderId: string): Point[];
   failures(): Record<string, number>;
 };
 
@@ -70,6 +76,10 @@ type Rider = Actor & {
   stops: Array<Stop & { at: Point; since: number }>;
   heading: Stop | null;
   roamTo: Point | null;
+  /** The corners still ahead on the way to `target`, after `ahead`, where the next ping will be. */
+  way: Point[];
+  ahead: Point;
+  target: Point | null;
   seen: Set<string>;
 };
 type OpenOrder = CityOrder & { restaurant: Actor };
@@ -77,13 +87,34 @@ type OpenOrder = CityOrder & { restaurant: Actor };
 const between = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 
+/** A door on the nearest street, a few metres off the road. */
+const doorNear = (p: Point): Point => offsetPoint(ahmedabadStreets().snap(p), 0.014, Math.random() * 360);
+
 /** Even spread: sunflower pattern, nudged so that it does not look like one. */
 function kitchenSpots(count: number, radiusKm: number): Point[] {
   const turn = Math.random() * 360;
   return Array.from({ length: count }, (_, i) =>
-    offsetPoint(DEMO_CENTRE, radiusKm * Math.sqrt((i + 0.5) / count) * between(0.92, 1.08), turn + i * 137.5),
+    doorNear(offsetPoint(DEMO_CENTRE, radiusKm * Math.sqrt((i + 0.5) / count) * between(0.92, 1.08), turn + i * 137.5)),
   );
 }
+
+/** Along the streets to the door. */
+function planWay(from: Point, door: Point): Point[] {
+  const way = ahmedabadStreets().route(from, door);
+  // Between two corners already: do not turn back to the one behind.
+  if (way.length > 1 && haversineKm(from, way[1]!) <= haversineKm(way[0]!, way[1]!)) way.shift();
+  return [...way, door];
+}
+
+/** Leaves out the corners where the street goes straight on. */
+const turnsOf = (way: Point[]): Point[] =>
+  way.filter((p, i) => {
+    const [before, after] = [way[i - 1], way[i + 1]];
+    return !before || !after || haversineKm(before, p) + haversineKm(p, after) - haversineKm(before, after) > 0.0004;
+  });
+
+const drivingKm = (from: Point, door: Point): number =>
+  planWay(from, door).reduce(({ km, at }, p) => ({ km: km + haversineKm(at, p), at: p }), { km: 0, at: from }).km;
 
 /**
  * A small city that uses the public HTTP API exactly like an outside client:
@@ -102,9 +133,10 @@ export function startCity(
   const startedAt = Date.now();
   const arrivalMs = options.seconds * 1000 * ARRIVAL_SHARE;
   const hardStopAt = startedAt + options.seconds * 1000 + GRACE_MS;
-  // Short runs get a smaller city, otherwise nobody would arrive in time.
-  const radiusKm = Math.min(0.45, options.seconds * 0.015);
-  const maxDropKm = Math.min(0.5, Math.max(0.15, options.seconds * 0.004));
+  // Short runs get a smaller city, otherwise nobody would arrive in time. Straight-line
+  // distances: the way along the streets is about 1.35 times as long.
+  const radiusKm = Math.min(0.3, options.seconds * 0.011);
+  const maxDropKm = Math.min(0.28, Math.max(0.12, options.seconds * 0.003));
 
   const failures = new Map<string, number>();
   const riders = new Map<string, Rider>();
@@ -194,8 +226,8 @@ export function startCity(
       restaurants.push({ ...(body.restaurants[0] as Actor), ...near, name: KITCHENS[i]! });
       customers.push(...(body.customers as Actor[]));
       for (const r of body.riders as Array<Actor & { capacity: number }>) {
-        const pos = offsetPoint(DEMO_CENTRE, radiusKm * Math.sqrt(Math.random()) * 1.1, Math.random() * 360);
-        riders.set(r.id, { ...r, pos, kmh: between(45, 60), stops: [], heading: null, roamTo: null, seen: new Set() });
+        const pos = ahmedabadStreets().snap(offsetPoint(DEMO_CENTRE, radiusKm * Math.sqrt(Math.random()) * 1.1, Math.random() * 360));
+        riders.set(r.id, { ...r, pos, kmh: between(55, 70), stops: [], heading: null, roamTo: null, way: [], ahead: pos, target: null, seen: new Set() });
       }
     });
     return customers;
@@ -209,26 +241,36 @@ export function startCity(
   async function drive(r: Rider): Promise<void> {
     await pause(Math.random() * PING_EVERY_MS);
     for (;;) {
-      const cost = (s: (typeof r.stops)[number]) => haversineKm(r.pos, s.at) - (Date.now() - s.since) * WAIT_CREDIT_KM_PER_MS;
-      const stop = r.stops.toSorted((a, b) => cost(a) - cost(b))[0] ?? null;
+      const cost = (s: (typeof r.stops)[number]) => drivingKm(r.pos, s.at) - (Date.now() - s.since) * WAIT_CREDIT_KM_PER_MS;
+      // Once on the way to a stop, finish it: streets wind, so another one can seem nearer for a moment.
+      const stop = r.stops.find((s) => s.at === r.target) ?? r.stops.toSorted((a, b) => cost(a) - cost(b))[0] ?? null;
       r.heading = stop && { order_id: stop.order_id, to: stop.to };
       if (stop) r.roamTo = null;
-      else r.roamTo ??= offsetPoint(pick(restaurants), between(0.05, 0.3), Math.random() * 360);
+      else r.roamTo ??= ahmedabadStreets().snap(offsetPoint(pick(restaurants), between(0.05, 0.3), Math.random() * 360));
       const target = stop?.at ?? r.roamTo!;
-
-      const km = haversineKm(r.pos, target);
-      const stepKm = (r.kmh * PING_EVERY_MS) / 3_600_000;
-      if (km > stepKm) {
-        await pause(PING_EVERY_MS);
-        const f = stepKm / km;
-        r.pos = { lat: r.pos.lat + (target.lat - r.pos.lat) * f, lng: r.pos.lng + (target.lng - r.pos.lng) * f };
-        await ping(r);
-        continue;
+      if (r.target !== target) {
+        r.target = target;
+        r.way = planWay(r.pos, target);
       }
-      await pause(Math.max(150, (km / r.kmh) * 3_600_000));
-      r.pos = target;
-      r.roamTo = null;
+
+      const stepKm = (r.kmh * PING_EVERY_MS) / 3_600_000;
+      let leftKm = stepKm;
+      let pos = r.pos;
+      while (r.way.length > 0 && leftKm > 0) {
+        const corner = r.way[0]!;
+        const km = haversineKm(pos, corner);
+        const f = Math.min(1, leftKm / Math.max(km, 1e-9));
+        pos = f === 1 ? corner : { lat: pos.lat + (corner.lat - pos.lat) * f, lng: pos.lng + (corner.lng - pos.lng) * f };
+        if (f === 1) r.way.shift();
+        leftKm -= km;
+      }
+      r.ahead = pos;
+      const arrived = r.way.length === 0;
+      await pause(arrived ? Math.max(150, ((stepKm - Math.max(0, leftKm)) / r.kmh) * 3_600_000) : PING_EVERY_MS);
+      r.pos = pos;
       await ping(r);
+      if (!arrived) continue;
+      r.target = r.roamTo = null;
       if (stop) await arrive(r, stop);
     }
   }
@@ -295,9 +337,18 @@ export function startCity(
 
   // ---------------------------------------------------------------- orders
 
+  /** A home that is as close by street as it looks on the map. */
+  function homeNear(restaurant: Point): Point {
+    const tries = Array.from({ length: 6 }, () => {
+      const door = doorNear(offsetPoint(restaurant, between(maxDropKm * 0.4, maxDropKm), Math.random() * 360));
+      return { door, detour: drivingKm(restaurant, door) / Math.max(0.05, haversineKm(restaurant, door)) };
+    });
+    return (tries.find((t) => t.detour < 1.5) ?? tries.toSorted((a, b) => a.detour - b.detour)[0]!).door;
+  }
+
   async function placeOrder(customer: Actor): Promise<void> {
     const restaurant = pick(restaurants);
-    const dropoff = offsetPoint(restaurant, between(maxDropKm * 0.4, maxDropKm), Math.random() * 360);
+    const dropoff = homeNear(restaurant);
     const [name, price] = pick(DISHES);
     const quantity = 1 + Math.floor(Math.random() * 3);
     const key = randomUUID();
@@ -405,6 +456,10 @@ export function startCity(
       await Promise.all([...riders.values()].map((r) => ping({ ...r, pos: RIDER_HOME })));
     },
     nextStopOf: (id) => riders.get(id)?.heading ?? null,
+    wayOf(id) {
+      const r = riders.get(id);
+      return r?.heading ? turnsOf([r.ahead, ...r.way]) : [];
+    },
     failures: () => Object.fromEntries(failures),
   };
 }

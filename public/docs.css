@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Khand:wght@500;600&family=Mukta:wght@400;500;600&display=swap');
+@import url('/fonts.css');
 /* The API reference, in the look of the demo page. Swagger UI follows the system
    theme, so there are two sets of colours. :is() lifts every rule over its own. */
 html { --ink: #12372a; --soft: #456055; --line: #d5e1d9; --page: #ffffff; --raised: #ffffff; --band: #f0f5f1; --get: #e3ece5; --get-ink: #12372a; --post: #12372a; --post-ink: #ffffff; color-scheme: light; }

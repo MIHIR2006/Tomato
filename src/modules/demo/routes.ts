@@ -1,11 +1,10 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { OutgoingHttpHeaders } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { clientIp } from '../../lib/client-ip.ts';
 import { conflict, errorResponses } from '../../lib/errors.ts';
+import { servePublic } from '../../lib/public-files.ts';
 import { startCity, type City, type CityOptions } from './city.ts';
 import { createFeed } from './feed.ts';
 
@@ -53,6 +52,8 @@ export const demoRoutes: FastifyPluginAsyncZod = async (app) => {
           await feed.close('failed', err.message);
         },
       )
+      // A demo that cannot even be closed must not take the API down with it.
+      .catch((err: Error) => app.log.error({ err }, 'demo run could not be closed'))
       .finally(() => {
         active = null;
       });
@@ -73,7 +74,7 @@ export const demoRoutes: FastifyPluginAsyncZod = async (app) => {
         tags: ['demo'],
         summary: 'Start the demo city shown at /demo',
         description:
-          'Riders, restaurants and customers in Jaipur that use this same HTTP API like outside clients. One run at a time. ' +
+          'Riders, restaurants and customers in Ahmedabad that use this same HTTP API like outside clients. One run at a time. ' +
           'Ends when every order is delivered, 90 seconds after `seconds` at the latest.',
         security: [],
         body: z.preprocess((v) => v ?? {}, RunInput),
@@ -149,24 +150,15 @@ export const demoRoutes: FastifyPluginAsyncZod = async (app) => {
   );
 };
 
-const HTML = 'text/html; charset=utf-8';
-/** Fixed list: nothing from the request is ever used to open a file. */
-const ASSETS = [
-  { url: '/demo', file: 'demo.html', type: HTML },
-  { url: '/demo/walkthrough', file: 'walkthrough.html', type: HTML },
-  { url: '/demo/demo.css', file: 'demo.css', type: 'text/css; charset=utf-8' },
-  { url: '/demo/demo.js', file: 'demo.js', type: 'text/javascript; charset=utf-8' },
-  { url: '/demo/map.js', file: 'map.js', type: 'text/javascript; charset=utf-8' },
-  { url: '/demo/mark.svg', file: 'mark.svg', type: 'image/svg+xml' },
-  { url: '/demo/glyphs.js', file: 'glyphs.js', type: 'text/javascript; charset=utf-8' },
-] as const;
+const PAGES = { '/demo': 'demo.html', '/demo/walkthrough': 'walkthrough.html' };
+const ASSETS = ['demo.css', 'demo.js', 'map.js', 'glyphs.js', 'mark.svg', 'ahmedabad.json'];
 
 const CSP = [
   "default-src 'none'",
-  "script-src 'self' https://cdnjs.cloudflare.com",
-  "style-src 'self' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
-  'font-src https://fonts.gstatic.com',
-  "img-src 'self' data: https://cdnjs.cloudflare.com https://tile.openstreetmap.org",
+  "script-src 'self'",
+  "style-src 'self'",
+  "font-src 'self'",
+  "img-src 'self' data:",
   "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'self'",
@@ -175,12 +167,6 @@ const CSP = [
 
 /** Registered at the root: GET /demo and its assets. */
 export const demoPage: FastifyPluginAsyncZod = async (app) => {
-  for (const { url, file, type } of ASSETS) {
-    const path = fileURLToPath(new URL(`../../../public/${file}`, import.meta.url));
-    app.get(url, { schema: { hide: true } }, async (_req, reply) =>
-      reply
-        .headers({ 'content-type': type, 'cache-control': 'no-cache', 'content-security-policy': CSP, 'x-content-type-options': 'nosniff' })
-        .send(await readFile(path)),
-    );
-  }
+  const files = [...Object.entries(PAGES), ...ASSETS.map((file) => [`/demo/${file}`, file] as const)];
+  for (const [url, file] of files) servePublic(app, url, file, { 'content-security-policy': CSP });
 };

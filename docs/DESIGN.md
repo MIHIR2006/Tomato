@@ -111,3 +111,11 @@ One Node 24 deployable (TypeScript run directly by Node, no build step), Fastify
 `scripts/simulate.ts`, `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, `README.md`
 
 - `npm run simulate -- --base http://localhost:3000 --riders 100 --orders 200 --seconds 60`: HTTP only, no imports from `src`. Creates actors, moves riders and pings every 5 s, places orders spread over the period, signs webhooks, walks orders to READY, polls offers, accepts, picks up, delivers. Verifies from the outside: no order with two riders, no rider over capacity at any time, every order assigned. Prints counts, time from READY to offer and to assignment (p50, p95, max), exits 1 on any violation.
+
+### H. demo
+`src/modules/demo/*`, `public/*`, `scripts/build-map.ts`
+
+- `city.ts` plays restaurants, customers, riders and the payment provider through the same HTTP routes as any client (inside the process, with `app.inject`). `streets.ts` finds their way: a graph of the streets in `public/ahmedabad.json`, A* over it, one-way streets open both ways, and crossing over allowed where a road is mapped as two carriageways.
+- `feed.ts` sends one stream to all viewers. Positions come from the Redis channels, orders and both guarantees from Postgres.
+- `map.js` draws the streets on one canvas and `demo.js` everything that moves on a second one. Panning and zooming redraw the first and fetch nothing.
+- `lib/public-files.ts` serves the files: read and compressed once, `ETag` with 304, fonts cached for good. API answers are not compressed: they are small and frequent.

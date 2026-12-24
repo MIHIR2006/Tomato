@@ -1,0 +1,10 @@
+[out:json][timeout:90][maxsize:268435456][bbox:23.006,72.532,23.048,72.592];
+(
+  way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|pedestrian)(_link)?$"];
+  way[natural=water]; relation[natural=water]; way[waterway=riverbank];
+  way[leisure~"^(park|garden|pitch|stadium)$"]; way[landuse~"^(grass|forest|recreation_ground)$"];
+  way[railway~"^(rail|subway|light_rail)$"];
+  node[place~"^(suburb|neighbourhood|quarter)$"];
+  way[building](23.0145,72.5480,23.0379,72.5738);
+);
+out geom qt;

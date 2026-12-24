@@ -59,13 +59,15 @@ export function dot(ctx, x, y, radius, fill, stroke, width = 1.5) {
   paint(ctx, fill, stroke, width);
 }
 
-export function route(ctx, a, b, { color = VINE, width = 2, dash = [], offset = 0, halo = true } = {}) {
-  ctx.lineCap = 'round';
+export const route = (ctx, a, b, look) => trail(ctx, [a, b], look);
+
+/** A line through all these points. */
+export function trail(ctx, points, { color = VINE, width = 2, dash = [], offset = 0, halo = true } = {}) {
+  ctx.lineCap = ctx.lineJoin = 'round';
   ctx.setLineDash(dash);
   ctx.lineDashOffset = offset;
   ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
+  for (const p of points) ctx.lineTo(p.x, p.y);
   if (halo) paint(ctx, null, 'rgb(255 255 255 / 0.8)', width + 2.5);
   paint(ctx, null, color, width);
   ctx.setLineDash([]);

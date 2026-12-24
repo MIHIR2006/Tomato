@@ -46,6 +46,20 @@ const CODE_BY_STATUS: Record<number, string> = {
   429: 'RATE_LIMITED',
 };
 
+/** Postgres states and socket errors that say "not now" rather than "not like this". */
+const UNAVAILABLE_CODE = /^(08...|53300|57P0[123]|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE)$/;
+/** The same from pg and ioredis, which give some of them no code. */
+const UNAVAILABLE_MESSAGE = /^(Connection terminated|Connection is closed|Client has encountered a connection error|timeout exceeded when trying to connect|Command timed out|Reached the max retries per request)/;
+
+/** Postgres or Redis cannot be reached at the moment. Drizzle wraps the original error as the cause. */
+function isUnavailable(err: unknown): boolean {
+  for (let e = err, depth = 0; e instanceof Error && depth < 5; e = e.cause, depth++) {
+    const { code } = e as { code?: unknown };
+    if ((typeof code === 'string' && UNAVAILABLE_CODE.test(code)) || UNAVAILABLE_MESSAGE.test(e.message)) return true;
+  }
+  return false;
+}
+
 export function registerErrorHandling(app: FastifyInstance): void {
   app.setNotFoundHandler((req, reply) => {
     void reply.status(404).send({
@@ -73,6 +87,11 @@ export function registerErrorHandling(app: FastifyInstance): void {
     const status = (err as { statusCode?: number }).statusCode;
     if (typeof status === 'number' && status >= 400 && status < 500) {
       return send(status, CODE_BY_STATUS[status] ?? 'BAD_REQUEST', (err as Error).message);
+    }
+    if (isUnavailable(err)) {
+      req.log.error({ err }, 'Postgres or Redis unavailable');
+      reply.header('retry-after', '1');
+      return send(503, 'SERVICE_UNAVAILABLE', 'The service is recovering, try again in a moment');
     }
     req.log.error({ err }, 'unhandled error');
     return send(500, 'INTERNAL_ERROR', 'Something went wrong');

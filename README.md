@@ -10,6 +10,8 @@ Node 24 (runs the TypeScript directly, no build step), Fastify 5, Zod 4, Postgre
 - Health: `/health`, metrics: `/metrics` (Prometheus)
 - Design and module contracts: [docs/DESIGN.md](docs/DESIGN.md)
 
+![The live demo: riders on the streets of Ahmedabad, every order as a ticket, and both guarantees](docs/demo.png)
+
 ## Quick start
 
 With Node 24 and Docker:
@@ -268,9 +270,10 @@ Measured on 2026-12-24 with the API, the worker, Postgres and Redis on one lapto
 | Food ready to rider assigned, same run | p50 0.57 s, p95 1.05 s, max 1.18 s, of which up to 1 s is the simulated rider polling for offers |
 | HTTP, same run, 17,796 requests | p50 9 ms, p95 24 ms, max 217 ms |
 | `evaluate.ts --slow --no-sim` | 148 pass, 2 warnings, 0 fail |
-| `npm test` | 492 tests pass |
+| `npm test` | 514 tests pass |
 | `npm run chaos` | PASS: 120 of 120 delivered after killing the worker, cutting Postgres connections and emptying Redis |
 | Docker image, production mode, 30 riders, 60 orders | PASS: 60 of 60 delivered |
+| Two servers behind a round-robin balancer, both with a worker, 100 riders, 300 orders, 60 s | PASS: 300 of 300 delivered, no double assignment, slowest assignment 1.16 s, requests split evenly |
 
 The two warnings are deliberate. A restaurant posting ACCEPTED on an order that payment already accepted gets 200, not 409. And a rider who went silent less than 12 s ago still looks online, so an order offered to one waits the full 30 s before it moves on.
 
@@ -307,3 +310,11 @@ The server listens on `::` and the Redis client uses `family: 0`, so IPv4 and IP
 - Rate limits per address read `X-Real-IP`, which Railway's edge is documented to set. Behind another proxy, make sure it sets or strips that header, because otherwise clients can choose their own address.
 - The order tables double as the outbox: a READY order with no rider is picked up again by the sweeper, so a lost queue job delays it but does not lose it.
 - Cancelling a paid order marks it `REFUND_PENDING`; the mock provider has no refund call.
+- When Postgres or Redis cannot be reached, the API answers 503 `SERVICE_UNAVAILABLE` with `Retry-After`. Any other unexpected error is a 500 without details.
+
+## Demo map and fonts
+
+The demo city is around Law Garden in Ahmedabad, far from the default test location, so demo riders never receive offers for test orders. The page draws the streets itself from `public/ahmedabad.json` (about 90 KB compressed), and simulated riders drive along the same streets. Nothing is loaded from other sites.
+
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). `public/ahmedabad.json` is derived from it and is under the same licence. `scripts/build-map.ts` shows how to rebuild it.
+- Fonts: Khand and Mukta, SIL Open Font License 1.1, texts in `public/fonts/`.

@@ -7,6 +7,9 @@
 <meta name="description" content="How Tomato Live prevents double assignment, handles late accepts and scales location writes.">
 <meta name="theme-color" content="#12372A">
 <link rel="icon" href="/demo/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="preload" href="/fonts/khand-latin-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/mukta-latin-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/demo/demo.css">
 </head>
 <body class="doc">
@@ -48,10 +51,8 @@
   <p>A rider who is silent for 60 seconds counts as offline from that moment, because dispatch compares the time of the last ping when it searches.</p>
 
   <h2>What is real in the demo?</h2>
-  <p>The riders, kitchens, customers and the payment provider are simulated. They have no shortcut: each uses the public HTTP API with its own token, and payments arrive as signed webhooks. The map listens to the same Redis channels as customer tracking. Both guarantees are counted by Postgres from the order and offer rows, every second.</p>
-  <p>So that a run fits in a minute or two, riders do 40 to 60 km/h in a straight line and kitchens need only a few seconds.</p>
+  <p>The riders, kitchens, customers and the payment provider are simulated. Each uses the same HTTP routes as any client, with its own token, and payments arrive as signed webhooks. They run inside the server, so their requests skip the network, but not authentication, validation or dispatch. The map listens to the same Redis channels as customer tracking. Both guarantees are counted by Postgres from the order and offer rows, every second.</p>
+  <p>So that a run fits in a minute or two, distances are short, riders do 55 to 70 km/h on real streets of Ahmedabad and kitchens need only a few seconds.</p>
 </main>
-<!-- Last, so that a slow or blocked font server does not hold up the text. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Khand:wght@500;600&amp;family=Mukta:wght@400;500;600&amp;display=swap">
 </body>
 </html>

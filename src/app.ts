@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import compress from '@fastify/compress';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
@@ -11,6 +12,7 @@ import { config } from './config.ts';
 import { db } from './db/client.ts';
 import { clientIp } from './lib/client-ip.ts';
 import { AppError, registerErrorHandling } from './lib/errors.ts';
+import { serveFonts } from './lib/public-files.ts';
 import { authPlugin } from './plugins/auth.ts';
 import { redis } from './redis.ts';
 import { authRoutes } from './modules/auth/routes.ts';
@@ -92,15 +94,24 @@ export async function buildApp() {
     transform: jsonSchemaTransform,
   });
   const [docsCss, mark] = await Promise.all(['docs.css', 'mark.svg'].map((f) => readFile(new URL(`../public/${f}`, import.meta.url))));
-  await app.register(swaggerUi, {
-    routePrefix: '/docs',
-    uiConfig: { docExpansion: 'list', defaultModelsExpandDepth: -1, persistAuthorization: true },
-    logo: { type: 'image/svg+xml', content: mark! },
-    theme: {
-      title: 'Tomato Live API',
-      css: [{ filename: 'tomato.css', content: docsCss!.toString('utf8') }],
-      favicon: [{ filename: 'mark.svg', rel: 'icon', type: 'image/svg+xml', sizes: 'any', content: mark! }],
-    },
+  serveFonts(app);
+  // Swagger UI is 2 MB of scripts. Compressed here only: the API answers are small and frequent.
+  await app.register(async (docs) => {
+    await docs.register(compress, { encodings: ['br', 'gzip'] });
+    docs.addHook('onSend', async (req, reply, payload) => {
+      if (/\/static\/swagger-ui[\w.-]*\.(js|css)$/.test(req.url)) reply.header('cache-control', 'public, max-age=86400');
+      return payload;
+    });
+    await docs.register(swaggerUi, {
+      routePrefix: '/docs',
+      uiConfig: { docExpansion: 'list', defaultModelsExpandDepth: -1, persistAuthorization: true },
+      logo: { type: 'image/svg+xml', content: mark! },
+      theme: {
+        title: 'Tomato Live API',
+        css: [{ filename: 'tomato.css', content: docsCss!.toString('utf8') }],
+        favicon: [{ filename: 'mark.svg', rel: 'icon', type: 'image/svg+xml', sizes: 'any', content: mark! }],
+      },
+    });
   });
 
   app.get('/', { schema: { hide: true } }, async (_req, reply) => reply.redirect(config.EVAL_HOOKS_ENABLED ? '/demo' : '/docs'));

@@ -38,7 +38,7 @@ type OfferView = {
   passed: Passed[];
 };
 type OrderView = CityOrder & { status: OrderStatus; rider_id: string | null; offers: OfferView[] };
-type RiderView = { id: string; capacity: number; lat: number | null; lng: number | null; next: Stop | null };
+type RiderView = { id: string; capacity: number; lat: number | null; lng: number | null; next: Stop | null; way: Array<[lat: number, lng: number]> };
 
 type ItemKind =
   | 'placed' | 'paid' | 'ready' | 'picked_up' | 'delivered' | 'cancelled'
@@ -192,7 +192,7 @@ export function createFeed(log: FastifyBaseLogger) {
     const d = data!;
     await Promise.all(d.releases.map((release) => release()));
     try {
-      for (const r of d.riders.values()) r.next = null;
+      for (const r of d.riders.values()) Object.assign(r, { next: null, way: [] });
       flushRiders(d, true);
       await readEvents(d);
       await check(d);
@@ -215,7 +215,7 @@ export function createFeed(log: FastifyBaseLogger) {
     const d = data!;
     d.restaurants = restaurants;
     for (const r of riders) {
-      d.riders.set(r.id, { ...r, lat: null, lng: null, next: null });
+      d.riders.set(r.id, { ...r, lat: null, lng: null, next: null, way: [] });
       d.trail.set(r.id, []);
       d.load.set(r.id, new Set());
     }
@@ -253,6 +253,7 @@ export function createFeed(log: FastifyBaseLogger) {
     const ids = all ? [...d.riders.keys()] : [...d.moved];
     d.moved.clear();
     const riders = ids.map((id) => d.riders.get(id)!).filter((r) => r.lat !== null);
+    for (const r of riders) r.way = (r.next && d.city?.wayOf(r.id).map((p) => [Number(p.lat.toFixed(5)), Number(p.lng.toFixed(5))])) || [];
     if (riders.length > 0) broadcast({ type: 'riders', riders });
   }
 

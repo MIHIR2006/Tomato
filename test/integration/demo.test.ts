@@ -5,7 +5,9 @@ import { config } from '../../src/config.ts';
 import { db } from '../../src/db/client.ts';
 import { orders } from '../../src/db/schema.ts';
 import { closeDispatchQueue } from '../../src/modules/dispatch/queue.ts';
+import { haversineKm } from '../../src/lib/geo.ts';
 import { DEMO_CENTRE } from '../../src/modules/demo/city.ts';
+import { ahmedabadStreets } from '../../src/modules/demo/streets.ts';
 import { startDispatchWorker } from '../../src/modules/dispatch/worker.ts';
 import { findNearbyRiders } from '../../src/modules/riders/location.ts';
 import { closeHub } from '../../src/modules/tracking/hub.ts';
@@ -79,6 +81,45 @@ describe('demo page', () => {
     const res = await app.inject(url);
     expect(res.statusCode).toBe(404);
     expect(res.json().error.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('page weight', () => {
+  const size = async (url: string, encoding: string) => (await app.inject({ url, headers: { 'accept-encoding': encoding } })).rawPayload.length;
+
+  it.each([
+    ['/demo/ahmedabad.json', 110_000],
+    ['/demo/demo.js', 15_000],
+    ['/docs/static/swagger-ui-bundle.js', 520_000],
+  ])('sends %s compressed', async (url, most) => {
+    const plain = await size(url, 'identity');
+    for (const encoding of ['gzip', 'br, gzip;q=0.5']) {
+      const res = await app.inject({ url, headers: { 'accept-encoding': encoding } });
+      expect(res.headers['content-encoding']).toBe(encoding.split(',')[0]);
+      expect(res.rawPayload.length).toBeLessThan(plain / 2.5);
+      expect(res.rawPayload.length).toBeLessThan(most);
+    }
+  });
+
+  it('does not send a file again that the browser already has', async () => {
+    const first = await app.inject('/demo/ahmedabad.json');
+    const again = await app.inject({ url: '/demo/ahmedabad.json', headers: { 'if-none-match': String(first.headers.etag) } });
+    expect([again.statusCode, again.rawPayload.length]).toEqual([304, 0]);
+    expect((await app.inject('/fonts/khand-latin-600.woff2')).headers['cache-control']).toContain('immutable');
+  });
+
+  it('respects a client that refuses compression', async () => {
+    const res = await app.inject({ url: '/demo/demo.css', headers: { 'accept-encoding': 'br;q=0, identity' } });
+    expect(res.headers['content-encoding']).toBeUndefined();
+    expect(res.body).toContain('.map-base');
+  });
+
+  it('loads nothing from other sites', async () => {
+    for (const url of ['/demo', '/demo/walkthrough', '/demo/demo.css', '/demo/map.js', '/demo/demo.js', '/fonts.css']) {
+      const { body } = await app.inject(url);
+      const outside = [...body.matchAll(/(?:src|href)="(https?:[^"]+)"|url\(['"]?(https?:[^'")]+)|fetch\('(https?:[^']+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!);
+      expect(outside.filter((u) => !u.startsWith('https://www.openstreetmap.org/copyright'))).toEqual([]);
+    }
   });
 });
 
@@ -159,6 +200,19 @@ describe('demo run', () => {
     const moves = early.messages.filter((m) => m.type === 'riders');
     expect(moves.length).toBeGreaterThan(5);
     expect(moves.at(-1).riders[0]).toMatchObject({ lat: expect.any(Number), lng: expect.any(Number) });
+
+    // Riders keep to the streets, and their way ends at the door they are heading for.
+    const sightings = moves.flatMap((m) => m.riders);
+    for (const r of sightings) expect(haversineKm(r, ahmedabadStreets().snap(r))).toBeLessThan(0.05);
+    const placed = new Map(early.messages.filter((m) => m.type === 'events').flatMap((m) => m.orders.map((o: any) => [o.id, o])));
+    const heading = sightings.filter((r) => r.next && placed.has(r.next.order_id));
+    expect(heading.length).toBeGreaterThan(5);
+    for (const r of heading) {
+      const order: any = placed.get(r.next.order_id);
+      const door = r.next.to === 'pickup' ? order.pickup : order.dropoff;
+      const [lat, lng] = r.way.at(-1);
+      expect(haversineKm({ lat, lng }, door)).toBeLessThan(0.003);
+    }
 
     const allStats = early.messages.filter((m) => m.type === 'stats').map((m) => m.stats);
     for (const s of allStats) expect(s).toMatchObject({ double_assigned: 0, over_capacity: 0 });

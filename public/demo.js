@@ -1,5 +1,5 @@
-import { createMap, loadFonts } from './map.js';
-import { dot, house, kitchen as drawPot, label, LEAF, PAPER, PARKING, PLATE, route, scooter, tag, TOMATO, VINE } from './glyphs.js';
+import { createMap } from './map.js';
+import { dot, house, kitchen as drawPot, label, route, scooter, tag, trail, LEAF, PAPER, PARKING, PLATE, TOMATO, VINE } from './glyphs.js';
 
 const $ = (id) => document.getElementById(id);
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -102,13 +102,9 @@ function describe(e, order) {
 
 let dirty = true;
 const map = createMap($('map'), {
-  bounds: { south: 26.9037, north: 26.9211, west: 75.7775, east: 75.7971 },
+  area: { south: 23.0175, north: 23.0349, west: 72.5511, east: 72.5707 },
   onPick: pickOrder,
   onHover: hoverAt,
-  onReady: () => {
-    if (!$('receipt').hidden) map.reveal([...kitchens.values()], 360);
-  },
-  onChange: () => { dirty = true; },
   onNotice: (text) => {
     $('notice').textContent = text;
     $('notice').hidden = !text;
@@ -129,6 +125,7 @@ const restingAngle = (id) => (parseInt(id.slice(0, 4), 16) / 65536) * 2 * Math.P
 function moveRider(next, now) {
   const r = riders.get(next.id) ?? { id: next.id, capacity: next.capacity, heading: restingAngle(next.id), angle: restingAngle(next.id), dx: 0, dy: 0, park: null, pop: 0 };
   r.next = next.next;
+  r.way = next.way.map(([lat, lng]) => ({ lat, lng }));
   if (next.lat !== null && (!r.to || r.to.lat !== next.lat || r.to.lng !== next.lng)) {
     const target = { lat: next.lat, lng: next.lng };
     r.from = positionOf(r, now) ?? target;
@@ -147,7 +144,7 @@ function fitMap() {
   if (points.length < 2) return;
   const lats = points.map((p) => p.lat);
   const lngs = points.map((p) => p.lng);
-  const pad = 0.0026; // about 290 m: drop-offs lie a little outside the ring of kitchens
+  const pad = 0.0021; // about 230 m: drop-offs lie a little outside the ring of kitchens
   map.fit({
     south: Math.min(...lats) - pad, north: Math.max(...lats) + pad,
     west: Math.min(...lngs) - pad, east: Math.max(...lngs) + pad,
@@ -209,6 +206,9 @@ function placeRider(r, now, elapsed, spots) {
   return { x: p.x + r.dx, y: p.y + r.dy };
 }
 
+/** From where the scooter is drawn, along the streets to its next stop. */
+const wayAhead = (r) => [at.get(r.id), ...[r.to, ...r.way].map(map.project)];
+
 let lastDraw = 0;
 let unit = 1; // size of everything drawn: smaller on a phone, where the city is smaller too
 let hover = null; // { x, y } of the pointer on the map
@@ -225,11 +225,11 @@ function drawRider(r, load, now) {
 
 function draw(now) {
   const { width, height } = map.size();
-  unit = Math.min(1.1, Math.max(0.62, Math.min(width, height * 1.3) / 850));
+  // Smaller again when seen from far away, where everything stands closer together.
+  unit = Math.min(1.1, Math.max(0.62, Math.min(width, height * 1.3) / 850)) * Math.min(1, Math.max(0.6, map.scale() / 0.3));
   const elapsed = Math.min(100, now - lastDraw);
   lastDraw = now;
   ctx.clearRect(0, 0, width, height);
-  map.drawBackground(ctx);
 
   const focus = selected && orders.get(selected);
   const load = new Map();
@@ -256,9 +256,10 @@ function draw(now) {
     const o = r.next && orders.get(r.next.order_id);
     const p = at.get(r.id);
     if (!o || !p || (r.next.to === 'pickup' && r.park)) continue;
-    const goal = map.project(r.next.to === 'pickup' ? o.pickup : o.dropoff);
-    route(ctx, p, goal, { width: 1.8, dash: r.next.to === 'pickup' ? [0.5, 5.5] : [] });
-    if (r.next.to === 'dropoff') house(ctx, goal.x, goal.y, PLATE, unit);
+    trail(ctx, wayAhead(r), { width: 1.8, dash: r.next.to === 'pickup' ? [0.5, 5.5] : [] });
+    if (r.next.to === 'pickup') continue;
+    const home = map.project(o.dropoff);
+    house(ctx, home.x, home.y, PLATE, unit);
   }
   // Open offers run from the kitchen towards the rider who has to answer.
   for (const o of orders.values()) {
@@ -269,7 +270,7 @@ function draw(now) {
     if (!calmMotion.matches) dirty = true;
   }
 
-  const showNames = width > 560;
+  const showNames = width > 560 && map.scale() > 0.24;
   drawFlashes(now, true);
   for (const r of riders.values()) if (at.has(r.id)) drawRider(r, load.get(r.id) ?? 0, now);
   // Kitchens lie on top: who rides past goes underneath, and the count stays readable.
@@ -290,8 +291,12 @@ function drawFocus(o, load, now) {
   const offer = o.offers.at(-1);
   const riderId = o.rider_id ?? (offer?.outcome === 'pending' ? offer.rider_id : null);
   const p = !done && riderId && at.get(riderId);
-  route(ctx, from, to, { color: done ? LEAF : VINE, width: 2.6, dash: done || o.status === 'PICKED_UP' ? [] : [0.5, 6] });
-  if (p && o.status === 'READY') route(ctx, from, p, { color: o.rider_id ? VINE : TOMATO, width: 2.6, dash: [6, 6] });
+  const r = p && riders.get(riderId);
+  const coming = r?.next?.order_id === o.id && !r.park;
+  if (coming && o.status === 'PICKED_UP') trail(ctx, wayAhead(r), { width: 2.6 });
+  else route(ctx, from, to, { color: done ? LEAF : VINE, width: 2.6, dash: done || o.status === 'PICKED_UP' ? [] : [0.5, 6] });
+  if (coming && o.status === 'READY') trail(ctx, wayAhead(r), { width: 2.6, dash: [6, 6] });
+  else if (p && o.status === 'READY') route(ctx, from, p, { color: o.rider_id ? VINE : TOMATO, width: 2.6, dash: [6, 6] });
   house(ctx, to.x, to.y, done ? LEAF : PLATE, 1.3 * unit);
   drawPot(ctx, from.x, from.y, 0, kitchens.get(o.restaurant_id)?.name);
   if (!p) return;
@@ -338,6 +343,7 @@ function drawHover(load) {
 }
 
 function frame(now) {
+  if (map.tick(now)) dirty = true;
   const moving = [...riders.values()].some((r) => r.to && now - r.t0 < r.ms + 50);
   if (dirty || moving) {
     dirty = false;
@@ -409,10 +415,11 @@ function showReceipt() {
   const refused = stats.refused.double_tap + stats.refused.too_late;
   const failed = Object.values(stats.failed_requests).reduce((a, b) => a + b, 0);
   const when = new Date(run.ended_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-  $('receipt-title').textContent = { finished: 'All delivered', stopped: 'Stopped early', timed_out: 'Out of time' }[run.state];
+  const complete = delivered.length === run.orders;
+  $('receipt-title').textContent = { finished: complete ? 'All delivered' : 'Run finished', stopped: 'Stopped early', timed_out: 'Out of time' }[run.state];
   $('receipt-when').textContent = `${count(run.riders, 'rider')}, ${took} seconds, ended at ${when}`;
   const rows = [
-    ['Orders delivered', `${delivered.length} of ${all.length}`, run.state === 'finished' && delivered.length < all.length],
+    ['Orders delivered', `${delivered.length} of ${run.orders}`, run.state === 'finished' && !complete],
     ['Orders with two riders', stats.double_assigned, stats.double_assigned > 0],
     ['Riders over capacity', stats.over_capacity, stats.over_capacity > 0],
     ['Food ready to first offer', duration(stats.ready_to_offer_ms.p50)],
@@ -942,6 +949,5 @@ document.fonts.addEventListener('loadingdone', () => {
   dirty = true;
 });
 
-loadFonts();
 showTickets([]);
 showRun();
