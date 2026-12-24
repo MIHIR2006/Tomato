@@ -1,0 +1,1 @@
+CREATE INDEX "order_events_ready_at_idx" ON "order_events" USING btree ("at") WHERE "order_events"."to_status" = 'READY';

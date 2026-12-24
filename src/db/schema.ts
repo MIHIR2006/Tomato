@@ -168,7 +168,10 @@ export const orderEvents = pgTable(
     data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
     at: ts('at').notNull().defaultNow(),
   },
-  (t) => [index('order_events_order_idx').on(t.orderId, t.id)],
+  (t) => [
+    index('order_events_order_idx').on(t.orderId, t.id),
+    index('order_events_ready_at_idx').on(t.at).where(sql`${t.toStatus} = 'READY'`),
+  ],
 );
 
 export const paymentEvents = pgTable('payment_events', {
