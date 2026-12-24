@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
@@ -23,6 +24,21 @@ import { supportRoutes } from './modules/support/routes.ts';
 import { opsRoutes } from './modules/ops/routes.ts';
 import { demoPage, demoRoutes } from './modules/demo/routes.ts';
 import { insightRoutes, metricsRoute } from './modules/insights/routes.ts';
+
+/** Order and introduction of the sections in the API docs. */
+const API_SECTIONS = [
+  ['auth', 'Accounts and tokens'],
+  ['orders', 'Place an order and move it from PLACED to DELIVERED'],
+  ['payments', 'The signed webhook that accepts an order'],
+  ['riders', 'Location pings'],
+  ['dispatch', 'Offers to riders: 30 seconds to answer, then the next rider'],
+  ['tracking', 'Live status, rider position and ETA'],
+  ['support', 'Questions answered from order data'],
+  ['ops', 'Delays, surge and proof of the guarantees'],
+  ['eval', 'Test hooks'],
+  ['demo', 'The live city at /demo'],
+  ['system', 'Health'],
+] as const;
 
 export async function buildApp() {
   const app = Fastify({
@@ -62,15 +78,32 @@ export async function buildApp() {
   });
   await app.register(swagger, {
     openapi: {
-      info: { title: 'Tomato Live API', version: '1.0.0', description: 'Order dispatch and live tracking.' },
+      info: {
+        title: 'Tomato Live API',
+        version: '1.0.0',
+        description:
+          'Order dispatch and live tracking for one city. Create test users with `POST /api/eval/actors`, press **Authorize** and paste a token to call the other routes.' +
+          (config.EVAL_HOOKS_ENABLED ? '\n\n[Watch a live run](/demo)' : ''),
+      },
+      tags: API_SECTIONS.map(([name, description]) => ({ name, description })),
       components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
       security: [{ bearer: [] }],
     },
     transform: jsonSchemaTransform,
   });
-  await app.register(swaggerUi, { routePrefix: '/docs' });
+  const [docsCss, mark] = await Promise.all(['docs.css', 'mark.svg'].map((f) => readFile(new URL(`../public/${f}`, import.meta.url))));
+  await app.register(swaggerUi, {
+    routePrefix: '/docs',
+    uiConfig: { docExpansion: 'list', defaultModelsExpandDepth: -1, persistAuthorization: true },
+    logo: { type: 'image/svg+xml', content: mark! },
+    theme: {
+      title: 'Tomato Live API',
+      css: [{ filename: 'tomato.css', content: docsCss!.toString('utf8') }],
+      favicon: [{ filename: 'mark.svg', rel: 'icon', type: 'image/svg+xml', sizes: 'any', content: mark! }],
+    },
+  });
 
-  app.get('/', { schema: { hide: true } }, async (_req, reply) => reply.redirect('/docs'));
+  app.get('/', { schema: { hide: true } }, async (_req, reply) => reply.redirect(config.EVAL_HOOKS_ENABLED ? '/demo' : '/docs'));
   app.get('/health', { schema: { tags: ['system'], summary: 'Whether Postgres and Redis answer', security: [] }, config: { rateLimit: false } }, async (_req, reply) => {
     const [pg, rd] = await Promise.allSettled([db.execute(sql`select 1`), redis.ping()]);
     const ok = pg.status === 'fulfilled' && rd.status === 'fulfilled';

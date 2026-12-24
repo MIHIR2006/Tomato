@@ -1,0 +1,58 @@
+@import url('https://fonts.googleapis.com/css2?family=Khand:wght@500;600&family=Mukta:wght@400;500;600&display=swap');
+/* The API reference, in the look of the demo page. Swagger UI follows the system
+   theme, so there are two sets of colours. :is() lifts every rule over its own. */
+html { --ink: #12372a; --soft: #456055; --line: #d5e1d9; --page: #ffffff; --raised: #ffffff; --band: #f0f5f1; --get: #e3ece5; --get-ink: #12372a; --post: #12372a; --post-ink: #ffffff; color-scheme: light; }
+html.dark-mode { --ink: #ffffff; --soft: #b9d0c4; --line: #2c5545; --page: #12372a; --raised: #0f3024; --band: #0b281e; --get: #2c5545; --get-ink: #ffffff; --post: #f7c52d; --post-ink: #0b281e; color-scheme: dark; }
+html, html.dark-mode, html.dark-mode body { background: var(--page); }
+body { margin: 0; }
+:is(html, html.dark-mode) .swagger-ui, :is(html, html.dark-mode) .swagger-ui .opblock-tag, :is(html, html.dark-mode) .swagger-ui .opblock .opblock-summary-description, :is(html, html.dark-mode) .swagger-ui .btn, :is(html, html.dark-mode) .swagger-ui table thead tr td, :is(html, html.dark-mode) .swagger-ui table thead tr th,
+:is(html, html.dark-mode) .swagger-ui .parameter__name, :is(html, html.dark-mode) .swagger-ui .response-col_status, :is(html, html.dark-mode) .swagger-ui .tab li, :is(html, html.dark-mode) .swagger-ui label, :is(html, html.dark-mode) .swagger-ui select, :is(html, html.dark-mode) .swagger-ui .markdown p { font-family: Mukta, 'Segoe UI', system-ui, sans-serif; }
+:is(html, html.dark-mode) .swagger-ui { color: var(--ink); font-size: 15px; }
+:is(html, html.dark-mode) .swagger-ui .topbar { padding: 14px 0; background: #0b281e; }
+:is(html, html.dark-mode) .swagger-ui .topbar .wrapper { max-width: 1180px; }
+:is(html, html.dark-mode) .swagger-ui .topbar-wrapper { display: flex; align-items: center; }
+:is(html, html.dark-mode) .swagger-ui .topbar .download-url-wrapper, :is(html, html.dark-mode) .swagger-ui .topbar .dark-mode-toggle, :is(html, html.dark-mode) .swagger-ui .info hgroup + a, :is(html, html.dark-mode) .swagger-ui .info .link { display: none; }
+:is(html, html.dark-mode) .swagger-ui .topbar .link { flex: none; max-width: none; }
+:is(html, html.dark-mode) .swagger-ui .topbar .link img { height: 38px; }
+:is(html, html.dark-mode) .swagger-ui .wrapper { max-width: 1180px; }
+:is(html, html.dark-mode) .swagger-ui .info { margin: 40px 0 26px; }
+:is(html, html.dark-mode) .swagger-ui .info .title { font: 600 48px/1 Khand, 'Arial Narrow', sans-serif; color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .info .title small { top: -4px; padding: 3px 8px; border-radius: 4px; background: var(--get); }
+:is(html, html.dark-mode) .swagger-ui .info .title small.version-stamp { background: var(--get); }
+:is(html, html.dark-mode) .swagger-ui .info .title small pre { color: var(--ink); font: 500 13px/1.2 Mukta, sans-serif; }
+:is(html, html.dark-mode) .swagger-ui .info p, :is(html, html.dark-mode) .swagger-ui .info li { max-width: 72ch; margin: 0 0 10px; font: 400 17px/1.6 Mukta, 'Segoe UI', sans-serif; color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .info a { color: var(--ink); text-underline-offset: 4px; }
+:is(html, html.dark-mode) .swagger-ui .scheme-container { margin: 0 0 18px; padding: 14px 0; background: var(--band); box-shadow: none; }
+:is(html, html.dark-mode) .swagger-ui .opblock-tag { padding: 14px 10px 10px 0; border-bottom: 1px solid var(--line); font: 600 27px/1.1 Khand, 'Arial Narrow', sans-serif; color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .opblock-tag small { padding: 0 14px; font: 400 15px/1.4 Mukta, sans-serif; color: var(--soft); }
+:is(html, html.dark-mode) .swagger-ui .opblock-tag:hover { background: none; }
+:is(html, html.dark-mode) .swagger-ui .opblock, :is(html, html.dark-mode) .swagger-ui .opblock.opblock-get, :is(html, html.dark-mode) .swagger-ui .opblock.opblock-post { margin: 0 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: none; }
+:is(html, html.dark-mode) .swagger-ui .opblock.is-open { border-color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .opblock .opblock-summary { padding: 7px 10px 7px 7px; border: 0; }
+:is(html, html.dark-mode) .swagger-ui .opblock.is-open .opblock-summary { border-bottom: 1px solid var(--line); }
+:is(html, html.dark-mode) .swagger-ui .opblock .opblock-summary-method { min-width: 68px; padding: 6px 0 4px; border-radius: 4px; font: 600 16px/1.2 Khand, 'Arial Narrow', sans-serif; text-shadow: none; }
+:is(html, html.dark-mode) .swagger-ui .opblock.opblock-get .opblock-summary-method { background: var(--get); color: var(--get-ink); }
+:is(html, html.dark-mode) .swagger-ui .opblock.opblock-post .opblock-summary-method { background: var(--post); color: var(--post-ink); }
+:is(html, html.dark-mode) .swagger-ui .opblock .opblock-summary-path { font-size: 15px; font-weight: 600; color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .opblock .opblock-summary-description { font-size: 15px; color: var(--soft); }
+:is(html, html.dark-mode) .swagger-ui .opblock .opblock-section-header { min-height: 44px; background: var(--band); box-shadow: none; }
+:is(html, html.dark-mode) .swagger-ui .opblock .opblock-section-header h4 { font: 600 18px/1 Khand, 'Arial Narrow', sans-serif; color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .btn { border-width: 1px; border-radius: 6px; box-shadow: none; }
+:is(html, html.dark-mode) .swagger-ui .btn.authorize { border-color: var(--ink); color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .btn.authorize svg { fill: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .btn.execute { border-color: #d42f22; background: #d42f22; }
+:is(html, html.dark-mode) .swagger-ui .btn.execute:hover { background: #b52419; }
+:is(html, html.dark-mode) .swagger-ui .highlight-code > .microlight, :is(html, html.dark-mode) .swagger-ui .opblock-body pre.microlight { border-radius: 6px; background: #0b281e !important; }
+:is(html, html.dark-mode) .swagger-ui section.models { border-color: var(--line); border-radius: 6px; }
+:is(html, html.dark-mode) .swagger-ui :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+:is(html, html.dark-mode) .swagger-ui .info code { padding: 1px 6px; border-radius: 4px; background: var(--get); color: var(--ink); font-size: 14px; }
+:is(html, html.dark-mode) .swagger-ui .info .title small pre { color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .opblock-summary-control svg, :is(html, html.dark-mode) .swagger-ui .expand-operation svg, :is(html, html.dark-mode) .swagger-ui .authorization__btn svg { fill: var(--soft); }
+:is(html, html.dark-mode) .swagger-ui .opblock-body, :is(html, html.dark-mode) .swagger-ui .opblock-description-wrapper p, :is(html, html.dark-mode) .swagger-ui .parameter__name, :is(html, html.dark-mode) .swagger-ui .parameter__type,
+:is(html, html.dark-mode) .swagger-ui .response-col_status, :is(html, html.dark-mode) .swagger-ui table thead tr th, :is(html, html.dark-mode) .swagger-ui table thead tr td, :is(html, html.dark-mode) .swagger-ui .tab li button, :is(html, html.dark-mode) .swagger-ui .markdown p { color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .info a:hover { text-decoration-color: #d42f22; }
+html.dark-mode body, html.dark-mode .swagger-ui { background: var(--page) !important; }
+:is(html, html.dark-mode) .swagger-ui .markdown code, :is(html, html.dark-mode) .swagger-ui .renderedMarkdown code { padding: 1px 6px; border-radius: 4px; background: var(--get); color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .opblock-description-wrapper p, :is(html, html.dark-mode) .swagger-ui .markdown p, :is(html, html.dark-mode) .swagger-ui .info a { font: 400 15px/1.6 Mukta, 'Segoe UI', sans-serif; }
+:is(html, html.dark-mode) .swagger-ui .auth-wrapper .btn.authorize { border-color: var(--ink); color: var(--ink); }
+:is(html, html.dark-mode) .swagger-ui .auth-wrapper .btn.authorize svg { fill: var(--ink); }

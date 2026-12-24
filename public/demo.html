@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomato Live: dispatch, live</title>
+<meta name="description" content="Watch orders being offered to riders, accepted and delivered, with both dispatch guarantees checked every second.">
+<meta name="theme-color" content="#12372A">
+<link rel="icon" href="/demo/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/demo/demo.css">
+<script type="module" src="/demo/demo.js"></script>
+</head>
+<body>
+<a class="skip" href="#panel">Skip the map</a>
+<main class="layout">
+  <section class="stage" aria-label="Live map of the demo city">
+    <section class="rail" aria-labelledby="rail-title">
+      <header>
+        <h2 id="rail-title">Orders on the rail</h2>
+        <ul id="legend" class="legend"></ul>
+      </header>
+      <p id="tickets-empty" class="empty">Every order hangs here as a ticket. Open one to see why its rider was chosen.</p>
+      <div id="tickets" class="tickets"></div>
+    </section>
+    <div class="field">
+    <div id="map"></div>
+    <ul class="key" aria-label="Map key">
+      <li><canvas data-glyph="loaded" width="1" height="1"></canvas>Rider with orders</li>
+      <li><canvas data-glyph="free" width="1" height="1"></canvas>Free rider</li>
+      <li><canvas data-glyph="kitchen" width="1" height="1"></canvas>Kitchen</li>
+      <li><canvas data-glyph="waiting" width="1" height="1"></canvas>Orders waiting for a rider</li>
+      <li><canvas data-glyph="offer" width="1" height="1"></canvas>Offer out</li>
+      <li><canvas data-glyph="house" width="1" height="1"></canvas>Customer</li>
+    </ul>
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section id="invite" class="invite" aria-labelledby="invite-title" hidden>
+      <img src="/demo/mark.svg" alt="" width="56" height="64">
+      <h2 id="invite-title">Dinner time in Jaipur</h2>
+      <p id="invite-words"></p>
+      <button class="primary" type="submit" form="controls">Start run</button>
+    </section>
+
+    <article id="receipt" class="paper receipt" aria-labelledby="receipt-title" hidden>
+      <div class="sheet">
+        <header>
+          <h2 id="receipt-title" tabindex="-1"></h2>
+          <button id="receipt-close" class="close" type="button">Close</button>
+        </header>
+        <p id="receipt-when"></p>
+        <dl id="receipt-rows" class="bill"></dl>
+        <p id="receipt-total" class="bill-total"></p>
+        <button class="primary" type="submit" form="controls">Start run</button>
+      </div>
+    </article>
+
+    <article id="ticket" class="paper" aria-labelledby="ticket-title" hidden>
+      <div class="sheet">
+        <header>
+          <h2 id="ticket-title" tabindex="-1"></h2>
+          <button id="ticket-close" class="close" type="button">Close</button>
+        </header>
+        <p id="ticket-what"></p>
+        <p id="ticket-state" class="state"></p>
+        <h3>Why this rider</h3>
+        <div id="ticket-why" class="why"></div>
+        <h3>What happened</h3>
+        <ol id="ticket-steps" class="steps"></ol>
+      </div>
+    </article>
+    </div>
+  </section>
+
+  <section class="panel" id="panel" tabindex="-1" aria-label="Demo run">
+    <header class="masthead">
+      <img src="/demo/mark.svg" alt="" width="28" height="32">
+      <h1>Tomato Live</h1>
+      <nav aria-label="Documentation">
+        <a href="/demo/walkthrough">Walkthrough</a>
+        <a href="/docs">API docs</a>
+      </nav>
+    </header>
+
+    <form id="controls" class="controls">
+      <p class="order-line">
+        Send <input id="orders" type="number" inputmode="numeric" min="1" max="150" value="80" required aria-label="Number of orders">
+        orders to <input id="riders" type="number" inputmode="numeric" min="1" max="60" value="40" required aria-label="Number of riders">
+        riders in <input id="seconds" type="number" inputmode="numeric" min="20" max="120" value="60" required aria-label="Length in seconds"> s
+      </p>
+      <div class="actions">
+        <button id="go" class="primary" type="submit">Start run</button>
+        <div class="scenes" role="group" aria-label="Ready-made runs">
+          <button id="calm" type="button" aria-pressed="true">Steady evening</button>
+          <button id="rush" type="button" aria-pressed="false">Dinner rush</button>
+        </div>
+      </div>
+      <p id="run-state" class="run-state" role="status">Connecting to the server.</p>
+    </form>
+
+    <section class="guarantees" aria-labelledby="guarantees-title">
+      <h2 id="guarantees-title">Checked in Postgres every second<i id="beat" class="beat" aria-hidden="true"></i></h2>
+      <div class="pair">
+        <p class="guarantee" id="g-double"><b>–</b><span>orders with two riders</span><small></small></p>
+        <p class="guarantee" id="g-capacity"><b>–</b><span>riders over capacity</span><small></small></p>
+      </div>
+      <p id="refused" class="refused"></p>
+    </section>
+
+    <section class="latency" aria-labelledby="latency-title">
+      <h2 id="latency-title">Time from food ready, one mark per order</h2>
+      <div class="lane" id="lane-offer">
+        <p><span>until the first offer</span><small></small><b>–</b></p>
+        <svg aria-hidden="true"></svg>
+      </div>
+      <div class="lane" id="lane-assign">
+        <p><span>until a rider says yes</span><small></small><b>–</b></p>
+        <svg aria-hidden="true"></svg>
+      </div>
+      <ul id="axis" class="axis" aria-hidden="true"></ul>
+    </section>
+
+    <section class="log" aria-labelledby="log-title">
+      <header>
+        <h2 id="log-title">What dispatch is doing</h2>
+        <label><input id="all-events" type="checkbox">Show every step</label>
+      </header>
+      <div class="feed-frame">
+        <button id="feed-more" class="feed-more" type="button" hidden></button>
+        <ol id="feed" class="feed" tabindex="0" aria-label="Events, newest first" data-show="dispatch"></ol>
+      </div>
+      <p id="feed-empty" class="empty">Every offer, answer and refusal appears here as it happens.</p>
+    </section>
+  </section>
+</main>
+<noscript><p class="notice">This page needs JavaScript. The API is documented at <a href="/docs">/docs</a>.</p></noscript>
+</body>
+</html>

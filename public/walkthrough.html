@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomato Live: walkthrough</title>
+<link rel="stylesheet" href="/demo/demo.css">
+</head>
+<body class="doc">
+<main>
+  <nav aria-label="Documentation"><a href="/demo">Back to the live map</a><a href="/docs">API docs</a></nav>
+  <h1>How Tomato Live hands out orders</h1>
+  <p>When food is ready, the order goes into a queue. A worker takes it out, asks Redis which riders are near, and lets Postgres decide who gets the offer. Redis suggests, Postgres decides.</p>
+
+  <h2>Why can no order go to two riders?</h2>
+  <ol>
+    <li><b>One worker per order.</b> Dispatch locks the order row with <code>FOR UPDATE SKIP LOCKED</code>. A second worker on the same order gives up at once.</li>
+    <li><b>One open and one accepted offer per order.</b> Two partial unique indexes on <code>offers</code> make a second one impossible, even if the code is wrong.</li>
+    <li><b>Room is reserved when the offer goes out.</b> One conditional <code>UPDATE</code> claims a slot on the rider, and a <code>CHECK</code> keeps <code>active_orders + pending_offers</code> within capacity.</li>
+  </ol>
+  <p class="see">On the live map, riders tap accept twice at the same moment for about one offer in five. One request gets 200, the other 409. The panel counts the refusals.</p>
+
+  <h2>What happens when a rider accepts after the timeout?</h2>
+  <p>The answer is 409 <code>OFFER_EXPIRED</code>. The database clock is read inside the accept transaction, so it does not matter whether the expiry job has already run. That job frees the slot and offers the order to the next rider. If accept and expiry meet, both need the lock on the order, so one goes first and the other sees the result.</p>
+  <p class="see">Some riders on the map ignore an offer and accept it after the deadline. Look for the red lines in the feed, then open that order to see who got it next.</p>
+
+  <h2>How do location writes scale?</h2>
+  <p>A ping never touches Postgres. It is one round trip to Redis that overwrites the last position, notes the time and tells whoever is tracking. Memory grows with the number of riders, not with the number of pings.</p>
+  <ul>
+    <li>10,000 riders at one ping every 5 seconds are 2,000 round trips per second. This is a calculation, not a load test.</li>
+    <li>The API servers keep no rider state, so more of them can be added.</li>
+    <li>When one Redis is not enough, split by city: riders and their orders are always in the same one.</li>
+  </ul>
+  <p>A rider who is silent for 60 seconds counts as offline from that moment, because dispatch compares the time of the last ping when it searches.</p>
+
+  <h2>What is real in the demo?</h2>
+  <p>The riders, kitchens, customers and the payment provider are simulated. They have no shortcut: each uses the public HTTP API with its own token, and payments arrive as signed webhooks. The map listens to the same Redis channels as customer tracking. Both guarantees are counted by Postgres from the order and offer rows, every second.</p>
+  <p>So that a run fits in a minute or two, riders do 40 to 60 km/h in a straight line and kitchens need only a few seconds.</p>
+</main>
+<!-- Last, so that a slow or blocked font server does not hold up the text. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Khand:wght@500;600&amp;family=Mukta:wght@400;500;600&amp;display=swap">
+</body>
+</html>
