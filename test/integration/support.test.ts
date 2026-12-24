@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type Anthropic from '@anthropic-ai/sdk';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp, type App } from '../../src/app.ts';
+import { config } from '../../src/config.ts';
 import { db } from '../../src/db/client.ts';
+import { redis } from '../../src/redis.ts';
 import { ORDER_STATUSES, orderEvents, type OrderStatus } from '../../src/db/schema.ts';
 import { setSupportClient, type SupportClient } from '../../src/modules/support/agent.ts';
 import { bearer, seedOrder, seedRider, seedUser } from '../helpers.ts';
@@ -126,6 +128,40 @@ describe('POST /support/ask with a model', () => {
     expect(body.source).toBe('template');
     expect(body.answer).toContain('ACCEPTED');
     expect(body.answer).not.toMatch(/\bdelivered\b/i);
+  });
+});
+
+describe('global model budget', () => {
+  const answer = 'Your order is ACCEPTED and the kitchen is preparing it.';
+  const limit = config.SUPPORT_LLM_MAX_PER_MINUTE;
+  afterEach(() => {
+    config.SUPPORT_LLM_MAX_PER_MINUTE = limit;
+    vi.restoreAllMocks();
+  });
+  const sources = async () => {
+    const { customer } = await makeOrder('ACCEPTED');
+    return (await ask(customer, { question: 'where is my order?' })).json().source;
+  };
+
+  it('is shared by all callers', async () => {
+    // Start early in a minute so the counter cannot roll over between the calls.
+    if (Date.now() % 60_000 > 55_000) await new Promise((r) => setTimeout(r, 60_000 - (Date.now() % 60_000)));
+    const keys = await redis.keys('support:llm:*');
+    if (keys.length) await redis.del(...keys);
+    config.SUPPORT_LLM_MAX_PER_MINUTE = 1;
+    setSupportClient(fakeClient(answer));
+    expect(await sources()).toBe('llm');
+    expect(await sources()).toBe('template');
+    const [key] = await redis.keys('support:llm:*');
+    expect(await redis.ttl(key!)).toBeGreaterThan(0);
+  });
+
+  it('uses the template when the counter fails', async () => {
+    setSupportClient(fakeClient(answer));
+    vi.spyOn(redis, 'multi').mockImplementation(() => {
+      throw new Error('redis down');
+    });
+    expect(await sources()).toBe('template');
   });
 });
 
