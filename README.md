@@ -267,8 +267,8 @@ Measured on 2026-12-24 with the API, the worker, Postgres and Redis on one lapto
 | Run | Result |
 |---|---|
 | Simulator, 100 riders, 300 orders, 120 s | PASS: 300 assigned, 300 delivered, no double assignment, no HTTP errors |
-| Food ready to rider assigned, same run | p50 0.57 s, p95 1.05 s, max 1.18 s, of which up to 1 s is the simulated rider polling for offers |
-| HTTP, same run, 17,796 requests | p50 9 ms, p95 24 ms, max 217 ms |
+| Food ready to rider assigned, same run | p50 0.60 s, p95 1.07 s, max 1.23 s, of which up to 1 s is the simulated rider polling for offers |
+| HTTP, same run, 17,763 requests | p50 10 ms, p95 29 ms, max 247 ms |
 | `evaluate.ts --slow --no-sim` | 148 pass, 2 warnings, 0 fail |
 | `npm test` | 514 tests pass |
 | `npm run chaos` | PASS: 120 of 120 delivered after killing the worker, cutting Postgres connections and emptying Redis |
