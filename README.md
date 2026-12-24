@@ -258,7 +258,21 @@ node scripts/evaluate.ts --base http://localhost:3000          # add --slow for 
 
 `npm run chaos` is a failure drill (about 75 s, needs Docker). During a simulator run it kills the dispatch worker, cuts every Postgres connection and replaces Redis with an empty one, then checks that every order was assigned once and delivered. It uses its own Redis container and database and removes both.
 
-<!-- RESULTS -->
+### Results
+
+Measured on 2026-12-24 with the API, the worker, Postgres and Redis on one laptop. The 120 s simulation and `evaluate.ts` ran at the same time, each against its own server.
+
+| Run | Result |
+|---|---|
+| Simulator, 100 riders, 300 orders, 120 s | PASS: 300 assigned, 300 delivered, no double assignment, no HTTP errors |
+| Food ready to rider assigned, same run | p50 0.57 s, p95 1.05 s, max 1.18 s, of which up to 1 s is the simulated rider polling for offers |
+| HTTP, same run, 17,796 requests | p50 9 ms, p95 24 ms, max 217 ms |
+| `evaluate.ts --slow --no-sim` | 148 pass, 2 warnings, 0 fail |
+| `npm test` | 492 tests pass |
+| `npm run chaos` | PASS: 120 of 120 delivered after killing the worker, cutting Postgres connections and emptying Redis |
+| Docker image, production mode, 30 riders, 60 orders | PASS: 60 of 60 delivered |
+
+The two warnings are deliberate. A restaurant posting ACCEPTED on an order that payment already accepted gets 200, not 409. And a rider who went silent less than 12 s ago still looks online, so an order offered to one waits the full 30 s before it moves on.
 
 ## Deploying to Railway
 
@@ -288,7 +302,8 @@ The server listens on `::` and the Redis client uses `family: 0`, so IPv4 and IP
 
 - Payment success moves an order to ACCEPTED by itself. A restaurant posting ACCEPTED afterwards is an acknowledgement, recorded once.
 - Item prices come from the request because the brief has no menu service. A missing price counts as 100. The total is computed on the server.
-- `POST /api/eval/actors` is unauthenticated, as the test hook requires. Switch `EVAL_HOOKS_ENABLED` off outside evaluation.
+- `POST /api/eval/actors` is unauthenticated, as the test hook requires. Switch `EVAL_HOOKS_ENABLED` off outside evaluation. That also removes `/demo`.
 - Without `ANTHROPIC_API_KEY`, `/api/support/ask` answers from templates over the same order tools. With a key, the model's answer is checked against the real status and replaced by the template if it does not match. Status, ETA and delay reason always come from the database.
+- Rate limits per address read `X-Real-IP`, which Railway's edge is documented to set. Behind another proxy, make sure it sets or strips that header, because otherwise clients can choose their own address.
 - The order tables double as the outbox: a READY order with no rider is picked up again by the sweeper, so a lost queue job delays it but does not lose it.
 - Cancelling a paid order marks it `REFUND_PENDING`; the mock provider has no refund call.

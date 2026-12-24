@@ -4,13 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tomato Live: walkthrough</title>
+<meta name="description" content="How Tomato Live prevents double assignment, handles late accepts and scales location writes.">
+<meta name="theme-color" content="#12372A">
+<link rel="icon" href="/demo/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/demo/demo.css">
 </head>
 <body class="doc">
+<header class="doc-top">
+  <div class="masthead">
+    <img src="/demo/mark.svg" alt="" width="28" height="32">
+    <p>Tomato Live</p>
+    <nav aria-label="Pages"><a href="/demo">Live map</a><a href="/docs">API docs</a></nav>
+  </div>
+</header>
 <main>
-  <nav aria-label="Documentation"><a href="/demo">Back to the live map</a><a href="/docs">API docs</a></nav>
   <h1>How Tomato Live hands out orders</h1>
-  <p>When food is ready, the order goes into a queue. A worker takes it out, asks Redis which riders are near, and lets Postgres decide who gets the offer. Redis suggests, Postgres decides.</p>
+  <p class="lead">When food is ready, the order goes into a queue. A worker takes it out, asks Redis which riders are near, and lets Postgres decide who gets the offer. Redis suggests, Postgres decides.</p>
 
   <h2>Why can no order go to two riders?</h2>
   <ol>
@@ -22,6 +31,11 @@
 
   <h2>What happens when a rider accepts after the timeout?</h2>
   <p>The answer is 409 <code>OFFER_EXPIRED</code>. The database clock is read inside the accept transaction, so it does not matter whether the expiry job has already run. That job frees the slot and offers the order to the next rider. If accept and expiry meet, both need the lock on the order, so one goes first and the other sees the result.</p>
+  <figure class="race" aria-label="Timeline: the first rider has the offer from 0 to 30 seconds and accepts just after it expired, which is refused with 409. From 30 seconds the second rider has the offer and accepts it, which returns 200.">
+    <div class="race-lane"><b>First rider</b><p><span class="open first">offer open</span><span class="answer late">409</span></p></div>
+    <div class="race-lane"><b>Second rider</b><p><span class="open second"></span><span class="answer won">200</span></p></div>
+    <div class="race-lane axis-lane"><b></b><p><span class="from">0 s</span><span class="until">30 s, offer expires</span></p></div>
+  </figure>
   <p class="see">Some riders on the map ignore an offer and accept it after the deadline. Look for the red lines in the feed, then open that order to see who got it next.</p>
 
   <h2>How do location writes scale?</h2>

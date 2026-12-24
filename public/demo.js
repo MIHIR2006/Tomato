@@ -36,8 +36,8 @@ const flashes = [];
 // ---------------------------------------------------------------- words
 
 const short = (id) => id.slice(0, 4);
-const distance = (km) => (km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : `${km.toFixed(1)} km`);
-const duration = (ms) => (ms === null ? '–' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
+const distance = (km) => (km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)}\u00a0m` : `${km.toFixed(1)}\u00a0km`);
+const duration = (ms) => (ms === null ? '–' : ms < 1000 ? `${Math.round(ms)}\u00a0ms` : `${(ms / 1000).toFixed(1)}\u00a0s`);
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Every value from the server goes in as text, never as markup. */
@@ -164,11 +164,15 @@ function leavePlace(r) {
   r.park = null;
 }
 
-function findPlace(r, p, spots, now) {
-  const still = now - r.t0 >= r.ms;
-  const collecting = r.next?.to === 'pickup' && orders.get(r.next.order_id)?.restaurant_id;
+/** Whether this ping ends at the kitchen, rather than passing by it. */
+function stopsAt(r, k) {
+  const end = map.project(r.to);
+  return Math.hypot(end.x - k.x, end.y - k.y) < 16;
+}
+
+function findPlace(r, p, spots) {
   for (const [id, k] of spots) {
-    if (Math.hypot(p.x - k.x, p.y - k.y) > 24 || !(still || collecting === id)) continue;
+    if (Math.hypot(p.x - k.x, p.y - k.y) > 48 || !stopsAt(r, k)) continue;
     const places = taken.get(id) ?? Array(PARKING.length).fill(undefined);
     taken.set(id, places);
     let best = -1;
@@ -191,8 +195,8 @@ function placeRider(r, now, elapsed, spots) {
   if (!real) return null;
   const p = map.project(real);
   const k = r.park && spots.get(r.park.kitchen);
-  if (r.park && (!k || Math.hypot(p.x - k.x, p.y - k.y) > 32)) leavePlace(r);
-  if (!r.park) findPlace(r, p, spots, now);
+  if (r.park && (!k || (!stopsAt(r, k) && Math.hypot(p.x - k.x, p.y - k.y) > 32))) leavePlace(r);
+  if (!r.park) findPlace(r, p, spots);
   const place = r.park && PARKING[r.park.place];
   const at = r.park && spots.get(r.park.kitchen);
   const goal = place ? { x: at.x + place.x * unit - p.x, y: at.y + place.y * unit - p.y, angle: place.angle } : { x: 0, y: 0, angle: r.heading };
@@ -267,8 +271,9 @@ function draw(now) {
 
   const showNames = width > 560;
   drawFlashes(now, true);
-  for (const [id, p] of spots) drawPot(ctx, p.x, p.y, waiting.get(id) ?? 0, '', unit);
   for (const r of riders.values()) if (at.has(r.id)) drawRider(r, load.get(r.id) ?? 0, now);
+  // Kitchens lie on top: who rides past goes underneath, and the count stays readable.
+  for (const [id, p] of spots) drawPot(ctx, p.x, p.y, waiting.get(id) ?? 0, '', unit);
   if (showNames) for (const [id, p] of spots) label(ctx, p.x, p.y + 25, kitchens.get(id).name);
   drawFlashes(now, false);
 
@@ -375,7 +380,10 @@ function showRun() {
   $('go').textContent = live ? (run.state === 'stopping' ? 'Stopping' : 'Stop run') : 'Start run';
   $('go').disabled = !connected || run?.state === 'stopping';
   for (const id of ['orders', 'riders', 'seconds', 'calm', 'rush']) $(id).disabled = Boolean(live);
-  if (live) for (const id of ['orders', 'riders', 'seconds']) $(id).value = run[id];
+  if (live) {
+    for (const id of ['orders', 'riders', 'seconds']) $(id).value = run[id];
+    markScene();
+  }
   showState();
   showInvite();
   showReceipt();
