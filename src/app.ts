@@ -71,7 +71,7 @@ export async function buildApp() {
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
   app.get('/', { schema: { hide: true } }, async (_req, reply) => reply.redirect('/docs'));
-  app.get('/health', { schema: { tags: ['system'], security: [] }, config: { rateLimit: false } }, async (_req, reply) => {
+  app.get('/health', { schema: { tags: ['system'], summary: 'Whether Postgres and Redis answer', security: [] }, config: { rateLimit: false } }, async (_req, reply) => {
     const [pg, rd] = await Promise.allSettled([db.execute(sql`select 1`), redis.ping()]);
     const ok = pg.status === 'fulfilled' && rd.status === 'fulfilled';
     return reply.status(ok ? 200 : 503).send({ ok, postgres: pg.status === 'fulfilled', redis: rd.status === 'fulfilled' });
