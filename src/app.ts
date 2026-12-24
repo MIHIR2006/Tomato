@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { config } from './config.ts';
 import { db } from './db/client.ts';
+import { clientIp } from './lib/client-ip.ts';
 import { AppError, registerErrorHandling } from './lib/errors.ts';
 import { authPlugin } from './plugins/auth.ts';
 import { redis } from './redis.ts';
@@ -47,7 +48,7 @@ export async function buildApp() {
     redis,
     nameSpace: 'rl:',
     skipOnError: true,
-    keyGenerator: (req) => (req.actor ? `actor:${req.actor.id}` : `ip:${req.ip}`),
+    keyGenerator: (req) => (req.actor ? `actor:${req.actor.id}` : `ip:${clientIp(req)}`),
     errorResponseBuilder: (_req, ctx) =>
       new AppError(429, 'RATE_LIMITED', `Too many requests, retry in ${ctx.after}`, { limit: ctx.max }),
   });
