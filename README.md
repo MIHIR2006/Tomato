@@ -4,8 +4,10 @@ Backend for food order dispatch and live tracking in one city. When an order is 
 
 Node 24 (runs the TypeScript directly, no build step), Fastify 5, Zod 4, Postgres 17 with Drizzle, Redis 7, BullMQ. One deployable; `ROLE=api|worker|all` splits it if needed.
 
+- Live demo: `/demo` (a city you can start with one click, while `EVAL_HOOKS_ENABLED=true`)
+- Proof of the guarantees, computed from the database on each call: `/api/ops/invariants`
 - API docs (OpenAPI): `/docs`
-- Health: `/health`
+- Health: `/health`, metrics: `/metrics` (Prometheus)
 - Design and module contracts: [docs/DESIGN.md](docs/DESIGN.md)
 
 ## Quick start
@@ -47,7 +49,7 @@ flowchart LR
 
 Redis suggests, Postgres decides. Redis holds positions, the queue and pub/sub. Every assignment is a Postgres transaction guarded by constraints that hold even if the code is wrong.
 
-Code layout: `src/modules/{auth,eval,orders,payments,riders,dispatch,tracking,support,ops}`, schema in `src/db/schema.ts`.
+Code layout: `src/modules/{auth,eval,orders,payments,riders,dispatch,tracking,support,ops,insights,demo}`, schema in `src/db/schema.ts`.
 
 ## API
 
@@ -62,12 +64,15 @@ All paths are under `/api`. Send `Authorization: Bearer <token>`.
 | `POST /orders/:id/status` | by role, see below | move the state machine |
 | `GET /orders/:id/track` | parties, admin | live stream (SSE) |
 | `POST /riders/:id/location`, `GET /riders/:id/location` | rider (GET also admin) | ping, last position |
-| `GET /riders/nearby` | admin, restaurant | online riders around a point |
+| `GET /riders/nearby` | admin | online riders around a point |
 | `GET /riders/:id/offers` | rider | pending offers |
 | `POST /riders/:id/offers/:offerId/accept`, `.../reject` | rider | answer an offer |
 | `GET /riders/:id/orders` | rider | active orders |
 | `POST /payments/webhook` | signed | payment events |
 | `POST /support/ask` | customer, admin | "where is my order?", "why is it late?" |
+| `GET /orders/:id/dispatch` | parties, admin | why this rider: every offer with distance, rank, surge, batch and outcome |
+| `GET /ops/invariants` | public | double assignments, riders over capacity, drifted counters: all must be 0 |
+| `GET /ops/dispatch-stats?minutes=` | public | time from READY to offer and to assignment, p50, p95, max |
 | `GET /ops/delays`, `GET /ops/surge` | admin | late orders by reason, surge factor |
 
 State machine:
@@ -169,7 +174,7 @@ ETA is straight-line distance times a road factor at an average rider speed, plu
 |---|---|---|
 | `DATABASE_URL` | required | Postgres |
 | `REDIS_URL` | required | Redis (use `noeviction`) |
-| `JWT_SECRET` | required, 16+ chars | token signing |
+| `JWT_SECRET` | required, 16+ chars | token signing; the example value is refused when `NODE_ENV=production` |
 | `PAYMENT_WEBHOOK_SECRET` | required | webhook HMAC; `whsec_aiopen_r2_test` for the evaluation |
 | `EVAL_HOOKS_ENABLED` | `false` | registers `POST /api/eval/actors` |
 | `PORT` | `3000` | HTTP port |
@@ -184,6 +189,9 @@ ETA is straight-line distance times a road factor at an average rider speed, plu
 | `DISPATCH_RADIUS_KM`, `DISPATCH_MAX_RADIUS_KM` | `5`, `12` | search radius and its ceiling |
 | `DISPATCH_RETRY_MS`, `DISPATCH_SWEEP_MS`, `DISPATCH_CONCURRENCY` | `2000`, `1000`, `16` | dispatch loop |
 | `RIDER_SPEED_KMH`, `ROAD_FACTOR`, `PREP_MINUTES` | `22`, `1.35`, `12` | ETA model |
+| `RIDER_STALE_AFTER_MS` | `12000` | missed pings before a rider ranks behind riders who still ping |
+| `SUPPORT_LLM_MAX_PER_MINUTE` | `60` | model calls per minute over all users |
+| `TRACK_STREAMS_MAX` | `50` | open tracking streams per user |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_SUPPORT_MAX`, `RATE_LIMIT_AUTH_MAX` | `1200`, `30`, `30` | requests per minute, per user or per IP |
 | `DB_POOL_MAX`, `LOG_LEVEL` | `30`, `info` | pool size, logging |
 
@@ -241,6 +249,12 @@ npm run simulate -- --riders 20 --orders 30 --seconds 30 --ignore-rate 0.1
 ```
 
 It fails (exit code 1) if an order is accepted twice, a rider holds more than its capacity, an order's `rider_id` differs from who accepted it, or an order is not placed or never gets a rider. It also opens 5 tracking streams and prints latency percentiles and HTTP errors by code. An ignored offer takes 30 s to expire, so keep the ignore rate low on short runs. `--help` lists all flags.
+
+`scripts/evaluate.ts` is a black-box acceptance suite. It was written from the brief alone, without sight of the implementation, and checks about 150 points over HTTP, among them 20 parallel accepts, forged and replayed webhooks, the 30 s timeout, offline riders and an ETA that falls as the rider approaches:
+
+```bash
+node scripts/evaluate.ts --base http://localhost:3000          # add --slow for the 60 s offline check
+```
 
 <!-- RESULTS -->
 

@@ -133,7 +133,7 @@ export const paymentRoutes: FastifyPluginAsyncZod = async (app) => {
       if (result === 'stale') throw new AppError(401, 'STALE_SIGNATURE', 'Webhook timestamp is outside the tolerance');
 
       const { duplicate, order, changed } = await processEvent(parseEvent(rawBody));
-      if (order && changed) await publishOrderChanged(order);
+      if (order && changed) void publishOrderChanged(order);
       return { received: true, duplicate, ...(order ? { order_id: order.id, order_status: order.status } : {}) };
     },
   );

@@ -123,6 +123,8 @@ export function streamOrder(raw: ServerResponse, initial: OrderRow, log: Fastify
     write(`id: ${++sequence}-${order.status}\ndata: ${JSON.stringify(message)}\n\n`);
     if (isFinal(order.status)) {
       raw.end();
+      // A client that stopped reading would keep the socket open for good.
+      setTimeout(() => raw.destroy(), STALLED_AFTER_MS).unref();
       close();
     }
   };

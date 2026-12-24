@@ -1,5 +1,5 @@
 import { config } from '../../config.ts';
-import { riderChannel, type RiderMovedMessage } from '../../lib/events.ts';
+import { riderChannel, RIDERS_ONLINE_CHANNEL, type RiderMovedMessage, type RiderOnlineMessage } from '../../lib/events.ts';
 import type { Point } from '../../lib/geo.ts';
 import { redis } from '../../redis.ts';
 
@@ -33,6 +33,11 @@ export async function recordLocation(riderId: string, p: Point): Promise<RiderLo
     .exec();
   const failed = replies?.find(([err]) => err)?.[0];
   if (failed) throw failed;
+  // GEOADD answers 1 only when the rider was not in the index: orders may be waiting for them.
+  if (replies?.[1]?.[1] === 1) {
+    const online: RiderOnlineMessage = { kind: 'rider-online', rider_id: riderId, lat: p.lat, lng: p.lng };
+    await redis.publish(RIDERS_ONLINE_CHANNEL, JSON.stringify(online));
+  }
   return { rider_id: riderId, lat: p.lat, lng: p.lng, seen_at: at, online: true };
 }
 

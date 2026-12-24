@@ -6,7 +6,12 @@ import { config } from '../config.ts';
 import * as schema from './schema.ts';
 
 export const pool = new pg.Pool({ connectionString: config.DATABASE_URL, max: config.DB_POOL_MAX });
-pool.on('error', (err) => console.error('idle postgres client error', err.message));
+// The pool reports errors of idle clients only. Without a listener on each client, a
+// connection that drops inside a transaction would end the process.
+pool.on('error', (err) => console.error('postgres pool error', err.message));
+pool.on('connect', (client) => {
+  client.on('error', (err) => console.error('postgres client error', err.message));
+});
 
 export const db = drizzle(pool, { schema });
 export type Db = typeof db;

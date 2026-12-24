@@ -14,6 +14,10 @@ export type OrderChangedMessage = {
 /** Published on rider:{id} for every accepted ping. */
 export type RiderMovedMessage = { kind: 'rider'; rider_id: string; at: string } & Point;
 
+/** Published when a rider appears in the search index: first ping, or back after silence. */
+export type RiderOnlineMessage = { kind: 'rider-online'; rider_id: string } & Point;
+export const RIDERS_ONLINE_CHANNEL = 'riders:online';
+
 export const orderChannel = (orderId: string) => `order:${orderId}`;
 export const riderChannel = (riderId: string) => `rider:${riderId}`;
 
