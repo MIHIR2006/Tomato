@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { cleanText } from '../../lib/text.ts';
 import { config } from '../../config.ts';
 import { db } from '../../db/client.ts';
 import { ORDER_STATUSES, orders, paymentEvents, type OrderRow } from '../../db/schema.ts';
@@ -10,7 +11,7 @@ import { applyPayment } from '../orders/service.ts';
 import { verifySignature } from './signature.ts';
 
 const Amount = z.number().min(0).max(1_000_000_000);
-const EventId = z.string().min(1).max(200);
+const EventId = cleanText(200);
 
 const SucceededEvent = z.object({
   id: EventId,
@@ -57,16 +58,17 @@ function parseEvent(raw: Buffer) {
 type Outcome = { duplicate: boolean; order?: OrderRow; changed: boolean };
 
 async function processEvent(event: ReturnType<typeof parseEvent>): Promise<Outcome> {
+  // Not recorded: an event we ignore must not use up the id of a real payment.
+  if (event.kind === 'other') return { duplicate: false, changed: false };
   return db.transaction(async (tx) => {
     // A concurrent delivery of the same id blocks here until we commit or roll back.
     // order_id is filled in afterwards: an unknown order must be a 404, not a foreign key error.
     const inserted = await tx
       .insert(paymentEvents)
-      .values({ id: event.id, type: event.type, amount: event.kind === 'other' ? null : (event.data.amount ?? null) })
+      .values({ id: event.id, type: event.type, amount: event.data.amount ?? null })
       .onConflictDoNothing()
       .returning({ id: paymentEvents.id });
     if (inserted.length === 0) return { duplicate: true, changed: false };
-    if (event.kind === 'other') return { duplicate: false, changed: false };
 
     const orderId = event.data.order_id;
     let order: OrderRow;

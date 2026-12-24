@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp, type App } from '../../src/app.ts';
+import { config } from '../../src/config.ts';
 import { db } from '../../src/db/client.ts';
 import { orders, type OrderRow } from '../../src/db/schema.ts';
 import { orderChannel, publishOrderChanged, riderChannel } from '../../src/lib/events.ts';
@@ -427,4 +428,15 @@ describe('hub', () => {
     await Promise.all([releaseBad(), releaseGood()]);
     quiet.mockRestore();
   });
+});
+
+it('limits the open streams of one user and frees the place on disconnect', async () => {
+  const customer = await seedUser('customer');
+  const order = await seedOrder({ customerId: customer.id });
+  const limit = config.TRACK_STREAMS_MAX;
+  const clients = await Promise.all(Array.from({ length: limit }, () => track(order.id, customer)));
+  expect(clients.every((c) => c.res.status === 200)).toBe(true);
+  expect((await track(order.id, customer)).res.status).toBe(429);
+  clients[0]!.close();
+  await waitFor(async () => (await track(order.id, customer)).res.status === 200);
 });

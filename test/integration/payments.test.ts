@@ -118,11 +118,16 @@ describe('POST /api/payments/webhook', () => {
     expect((await orderRow(paid.id)).paymentStatus).toBe('PAID');
   });
 
-  it('stores and ignores an unknown type', async () => {
+  it('ignores an unknown type without using up its event id', async () => {
+    const order = await seedOrder();
     const id = `evt_${randomUUID()}`;
-    const body = JSON.stringify({ id, type: 'payment.refunded', data: { anything: true } });
-    expect((await send(body)).json()).toEqual({ received: true, duplicate: false });
-    expect((await send(body)).json()).toEqual({ received: true, duplicate: true });
+    const noise = JSON.stringify({ id, type: 'payment.refunded', data: { anything: true } });
+    expect((await send(noise)).json()).toEqual({ received: true, duplicate: false });
+    expect((await send(succeeded(order.id, 250, id))).json()).toMatchObject({ duplicate: false, order_status: 'ACCEPTED' });
+  });
+
+  it('answers 400, not 500, for an event id Postgres cannot store', async () => {
+    expect((await send(JSON.stringify({ id: 'a\0b', type: 'payment.refunded', data: {} }))).statusCode).toBe(400);
   });
 
   it('answers 400 for a signed body that is not valid', async () => {

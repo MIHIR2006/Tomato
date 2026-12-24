@@ -6,6 +6,7 @@ import { config } from '../../config.ts';
 import { ROLES, type UserRow } from '../../db/schema.ts';
 import { errorResponses, unauthorized } from '../../lib/errors.ts';
 import { PointFields } from '../../lib/geo.ts';
+import { cleanText } from '../../lib/text.ts';
 import { actorOf, requireRole } from '../../plugins/auth.ts';
 import { authenticate, findUser, registerUser } from './service.ts';
 
@@ -14,7 +15,7 @@ const Email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const RegisterBody = z
   .object({
     role: z.enum(['customer', 'restaurant', 'rider']),
-    name: z.string().trim().min(1).max(100),
+    name: cleanText(100),
     email: Email,
     password: z.string().min(8).max(200),
     lat: PointFields.lat.optional(),

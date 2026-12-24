@@ -1,12 +1,16 @@
 import type { OutgoingHttpHeaders } from 'node:http';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { errorResponses } from '../../lib/errors.ts';
+import { config } from '../../config.ts';
+import { AppError, errorResponses } from '../../lib/errors.ts';
 import { actorOf, requireRole } from '../../plugins/auth.ts';
 import { getOrderFor } from '../orders/service.ts';
 import { isFinal, streamOrder, TrackMessage } from './stream.ts';
 
 const FINAL_EVENT_ID = /-(DELIVERED|CANCELLED)$/;
+
+/** Streams open in this process, per user. */
+const openStreams = new Map<string, number>();
 
 export const trackingRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
@@ -33,7 +37,7 @@ export const trackingRoutes: FastifyPluginAsyncZod = async (app) => {
         response: {
           200: { description: 'Event stream', content: { 'text/event-stream': { schema: TrackMessage } } },
           204: z.null().describe('Reconnect after the final event: tells EventSource to stop'),
-          ...errorResponses(400, 401, 403, 404),
+          ...errorResponses(400, 401, 403, 404, 429),
         },
       },
       preValidation: requireRole(),
@@ -46,6 +50,18 @@ export const trackingRoutes: FastifyPluginAsyncZod = async (app) => {
       if (isFinal(order.status) && typeof lastEventId === 'string' && FINAL_EVENT_ID.test(lastEventId)) {
         return reply.status(204).send(null);
       }
+
+      const viewer = actorOf(req).id;
+      const open = openStreams.get(viewer) ?? 0;
+      if (open >= config.TRACK_STREAMS_MAX) {
+        throw new AppError(429, 'TOO_MANY_STREAMS', `At most ${config.TRACK_STREAMS_MAX} open streams per user`);
+      }
+      openStreams.set(viewer, open + 1);
+      reply.raw.once('close', () => {
+        const left = (openStreams.get(viewer) ?? 1) - 1;
+        if (left > 0) openStreams.set(viewer, left);
+        else openStreams.delete(viewer);
+      });
 
       const headers = reply.getHeaders() as OutgoingHttpHeaders; // CORS and rate limit headers set by the hooks
       reply.hijack();

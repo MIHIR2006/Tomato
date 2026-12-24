@@ -9,6 +9,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY src ./src
 COPY drizzle ./drizzle
 COPY scripts ./scripts
+COPY public ./public
 
 USER node
 EXPOSE 3000

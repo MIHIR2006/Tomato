@@ -4,7 +4,7 @@ import type { Point } from '../../lib/geo.ts';
 import { redis } from '../../redis.ts';
 
 export type RiderLocation = Point & { rider_id: string; seen_at: string; online: boolean };
-export type NearbyRider = Point & { rider_id: string; distance_km: number };
+export type NearbyRider = Point & { rider_id: string; distance_km: number; seen_ms_ago: number };
 
 /** Searchable positions of riders believed to be online. */
 const GEO = 'riders:geo';
@@ -58,15 +58,17 @@ export async function findNearbyRiders(near: Point, radiusKm: number, limit: num
 
     const seen = await redis.zmscore(SEEN, ...hits.map(([id]) => id));
     const now = Date.now();
-    const online = hits.filter((_, i) => seen[i] != null && isOnline(Number(seen[i]), now));
-    if (online.length >= limit || hits.length < count) {
-      return online.slice(0, limit).map(([id, distance, [lng, lat]]) => ({
+    const online = hits.flatMap(([id, distance, [lng, lat]], i) => {
+      if (seen[i] == null || !isOnline(Number(seen[i]), now)) return [];
+      return {
         rider_id: id,
         lat: Number(lat),
         lng: Number(lng),
         distance_km: Number(distance),
-      }));
-    }
+        seen_ms_ago: Math.max(0, now - Number(seen[i])),
+      };
+    });
+    if (online.length >= limit || hits.length < count) return online.slice(0, limit);
   }
 }
 

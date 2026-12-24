@@ -3,15 +3,20 @@
  * the database at most one run per interval however often it is called.
  */
 export function cached<T>(ttlMs: number, load: () => Promise<T>): () => Promise<T> {
-  let entry: { at: number; value: Promise<T> } | null = null;
+  let entry: { value: Promise<T>; expiresAt: number } | null = null;
   return () => {
-    if (entry && Date.now() - entry.at < ttlMs) return entry.value;
-    const value = load();
-    const mine = { at: Date.now(), value };
+    if (entry && Date.now() < entry.expiresAt) return entry.value;
+    // Fresh until it settles, so a run slower than the TTL is never started twice.
+    const mine = { value: load(), expiresAt: Infinity };
     entry = mine;
-    value.catch(() => {
-      if (entry === mine) entry = null;
-    });
-    return value;
+    mine.value.then(
+      () => {
+        mine.expiresAt = Date.now() + ttlMs;
+      },
+      () => {
+        mine.expiresAt = 0;
+      },
+    );
+    return mine.value;
   };
 }

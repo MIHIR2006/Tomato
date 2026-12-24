@@ -75,7 +75,8 @@ export const riderRoutes: FastifyPluginAsyncZod = async (app) => {
         }),
         response: { 200: NearbyJson, ...errorResponses(400, 401, 403) },
       },
-      preValidation: requireRole('admin', 'restaurant'),
+      // Exact positions of people: not for restaurants, which anyone can register.
+      preValidation: requireRole('admin'),
     },
     async (req) => {
       const { lat, lng, radius_km, limit } = req.query;

@@ -1,3 +1,4 @@
+import { cleanText } from '../../lib/text.ts';
 import { z } from 'zod';
 import { ORDER_STATUSES } from '../../db/schema.ts';
 import { PointInput } from '../../lib/geo.ts';
@@ -15,15 +16,6 @@ const aliases = (rename: (o: Fields) => Fields) => (v: unknown) =>
 
 /** First key that is present. An explicit null counts as present, so it is rejected rather than defaulted. */
 const first = (o: Fields, ...keys: string[]) => keys.map((k) => o[k]).find((v) => v !== undefined);
-
-// Postgres refuses NUL in text and lone surrogates in jsonb; answer 400 instead of failing the insert.
-const cleanText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(max)
-    .refine((s) => !s.includes('\0') && s.isWellFormed(), 'Contains invalid characters');
 
 const Price = z
   .number()

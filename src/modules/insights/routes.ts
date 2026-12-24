@@ -9,6 +9,9 @@ import { getInvariants } from './invariants.ts';
 import { renderMetrics } from './metrics.ts';
 import { getDispatchStats } from './stats.ts';
 
+/** Few windows, so that a public endpoint has few cache entries to miss. */
+const STATS_WINDOWS = [1, 5, 15, 60, 360, 1440];
+
 const Percentiles = z.object({ p50: z.number().nullable(), p95: z.number().nullable(), max: z.number().nullable() });
 
 const Invariants = z.object({
@@ -81,11 +84,13 @@ export const insightRoutes: FastifyPluginAsyncZod = async (app) => {
         tags: ['ops'],
         summary: 'How fast orders that became READY in the window were offered and assigned',
         security: [],
-        querystring: z.object({ minutes: z.coerce.number().int().min(1).max(1440).default(15) }),
+        querystring: z.object({
+          minutes: z.coerce.number().int().min(1).max(1440).default(15).describe('Rounded up to 1, 5, 15, 60, 360 or 1440'),
+        }),
         response: { 200: DispatchStats, ...errorResponses(400) },
       },
     },
-    async (req) => getDispatchStats(req.query.minutes),
+    async (req) => getDispatchStats(STATS_WINDOWS.find((w) => w >= req.query.minutes)!),
   );
 
   app.get(

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { db } from '../../db/client.ts';
 import { riders, users, type Role } from '../../db/schema.ts';
+import { clientIp } from '../../lib/client-ip.ts';
 import { errorResponses } from '../../lib/errors.ts';
 import { offsetPoint, PointInput, type Point } from '../../lib/geo.ts';
 
@@ -13,7 +15,8 @@ export const evalRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/eval/actors',
     {
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      // Per IP: keyed by actor, every token handed out here would bring its own allowance.
+      config: { rateLimit: { max: 120, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => `ip:${clientIp(req)}` } },
       schema: {
         tags: ['eval'],
         summary: 'Create test riders, restaurants and customers',

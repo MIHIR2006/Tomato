@@ -40,6 +40,14 @@ export async function buildApp() {
   app.setSerializerCompiler(serializerCompiler);
   registerErrorHandling(app);
 
+  // Many clients send Content-Type: application/json on a POST without a body, for
+  // example on accept. Routes that need a body still refuse it through their schema.
+  const parseJson = app.getDefaultJsonParser('error', 'error');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    if (body === '') done(null, undefined);
+    else void parseJson(req, body as string, done);
+  });
+
   await app.register(cors, { origin: true });
   await app.register(authPlugin);
   await app.register(rateLimit, {

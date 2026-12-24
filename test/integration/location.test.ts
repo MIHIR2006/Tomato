@@ -132,15 +132,17 @@ describe('nearest riders', () => {
     expect(await nearbyIds(5, 0)).toEqual([]);
   });
 
-  it('are served over HTTP to restaurants and admins', async () => {
+  it('are served over HTTP to admins only', async () => {
     const id = await at(1);
+    const admin = await seedUser('admin');
     const restaurant = await seedUser('restaurant');
     const url = `/api/riders/nearby?lat=${CENTRE.lat}&lng=${CENTRE.lng}&radius_km=3&limit=5`;
-    const res = await app.inject({ method: 'GET', url, headers: bearer(app.signToken(restaurant)) });
+    const res = await app.inject({ method: 'GET', url, headers: bearer(app.signToken(admin)) });
     expect(res.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url, headers: bearer(app.signToken(restaurant)) })).statusCode).toBe(403);
     expect(res.json().riders).toEqual([{ rider_id: id, lat: expect.any(Number), lng: expect.any(Number), distance_km: expect.any(Number) }]);
     expect((await app.inject({ method: 'GET', url, headers: riderAuth })).statusCode).toBe(403);
-    const invalid = await app.inject({ method: 'GET', url: '/api/riders/nearby?lat=12', headers: bearer(app.signToken(restaurant)) });
+    const invalid = await app.inject({ method: 'GET', url: '/api/riders/nearby?lat=12', headers: bearer(app.signToken(admin)) });
     expect(invalid.statusCode).toBe(400);
   });
 });
