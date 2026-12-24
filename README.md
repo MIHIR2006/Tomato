@@ -205,9 +205,9 @@ The accept is refused with 409 `OFFER_EXPIRED`. Expiry is judged by the database
 
 ### How do location writes scale?
 
-A ping writes only to Redis, never to Postgres: one pipelined round trip with `GEOADD` (position), `ZADD` (last seen) and `PUBLISH` (live tracking). Each ping overwrites the last, so memory grows with the number of riders, not the number of pings.
+A ping writes only to Redis, never to Postgres: one pipelined round trip with `ZADD` (last seen), `GEOADD` (search index), `HSET` (last known position) and `PUBLISH` (live tracking). Each ping overwrites the last, so memory grows with the number of riders, not the number of pings.
 
-10,000 riders pinging every 5 s is 2,000 writes per second, which is about 6,000 Redis commands per second in 2,000 round trips. The HTTP layer adds token verification and a rate-limit counter in Redis for each request. API instances keep no rider state, so they can be added behind a load balancer. When one Redis is not enough, shard by city key: a rider and the orders that need that rider are in the same city, so no query crosses shards. This is a calculation from the design, not a load test.
+10,000 riders pinging every 5 s is 2,000 writes per second, which is about 8,000 Redis commands per second in 2,000 round trips. The HTTP layer adds token verification and a rate-limit counter in Redis for each request. API instances keep no rider state, so they can be added behind a load balancer. When one Redis is not enough, shard by city key: a rider and the orders that need that rider are in the same city, so no query crosses shards. This is a calculation from the design, not a load test.
 
 A rider silent for 60 s is treated as offline at read time (last seen compared with now), and a sweeper removes it from the search index.
 

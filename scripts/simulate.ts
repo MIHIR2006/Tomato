@@ -395,4 +395,6 @@ setTimeout(() => {
 }, hardStop - Date.now());
 
 // Rider loops and rides may still be sleeping, so exit explicitly.
-process.exit(await main());
+// The short pause lets aborted sockets close first: Node on Windows asserts otherwise.
+const exitCode = await main();
+setTimeout(() => process.exit(exitCode), 100);
