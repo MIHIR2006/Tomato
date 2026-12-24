@@ -106,6 +106,6 @@ One Node 24 deployable (TypeScript run directly by Node, no build step), Fastify
 - `GET /ops/delays?limit=` (admin): late or at-risk orders with reason, and `counts` per reason. `GET /ops/surge` (admin): `getSurge()`.
 
 ### G. simulator, packaging, docs
-`scripts/simulate.ts`, `Dockerfile`, `.dockerignore`, `railway.json`, `.github/workflows/ci.yml`, `README.md`
+`scripts/simulate.ts`, `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, `README.md`
 
 - `npm run simulate -- --base http://localhost:3000 --riders 100 --orders 200 --seconds 60`: HTTP only, no imports from `src`. Creates actors, moves riders and pings every 5 s, places orders spread over the period, signs webhooks, walks orders to READY, polls offers, accepts, picks up, delivers. Verifies from the outside: no order with two riders, no rider over capacity at any time, every order assigned. Prints counts, time from READY to offer and to assignment (p50, p95, max), exits 1 on any violation.

@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tomato
+          POSTGRES_PASSWORD: tomato
+          POSTGRES_DB: tomato
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U tomato"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # A service container cannot take a command, and the tests use Redis
+      # database numbers above the default limit of 16.
+      - name: Start Redis
+        run: |
+          docker run -d --name redis -p 6379:6379 redis:7-alpine \
+            redis-server --databases 128 --maxmemory-policy noeviction
+          timeout 30 sh -c 'until docker exec redis redis-cli ping | grep -q PONG; do sleep 1; done'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
