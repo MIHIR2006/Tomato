@@ -92,7 +92,7 @@ One Node 24 deployable (TypeScript run directly by Node, no build step), Fastify
 - `POST /riders/:id/offers/:offerId/accept` (that rider, else 403). Transaction: read the offer, 404 if it is not theirs; lock order, lock offer; PENDING and unexpired (database clock), else 409 `OFFER_EXPIRED`, `OFFER_ALREADY_ACCEPTED`, `OFFER_NOT_AVAILABLE`; order still READY with no rider, else 409 `ORDER_NOT_AVAILABLE`; set offer ACCEPTED, order `rider_id`, `assigned_at`, clear `next_dispatch_at`; event OFFER_ACCEPTED; `occupyReservedSlot`. Publish after commit. 200 `{offer_id, order_id, status: "ACCEPTED", order}`.
 - `POST /riders/:id/offers/:offerId/reject`: REJECTED, release slot, dispatch again at once.
 - `GET /riders/:id/orders` (that rider): active orders.
-- **Batching** (bonus): a rider who already holds a pending or accepted order still in READY, whose pickup is within 0.3 km and drop within 1.5 km of this one, gets a score bonus of 0.5 km (1 km under surge). Same `batch_id` on both orders when accepted; `batched_with` in the offer and its `reason`. Without a batch match the nearest rider always wins.
+- **Batching** (bonus): a rider who already holds a pending or accepted order still in READY, whose pickup is within 0.3 km and drop within 1.5 km of this one, gets a score bonus of 1.0 km (1.5 km under surge). Same `batch_id` on both orders when accepted; `batched_with` in the offer and its `reason`. Without a batch match the nearest rider always wins.
 - **Surge** (bonus): `surge = waiting READY orders / max(1, free slots of online riders)`, cached about 1 s. Radius grows from `DISPATCH_RADIUS_KM` with attempts and surge up to `DISPATCH_MAX_RADIUS_KM`. `getSurge()` is exported for ops.
 
 ### F. support, ops

@@ -256,6 +256,8 @@ It fails (exit code 1) if an order is accepted twice, a rider holds more than it
 node scripts/evaluate.ts --base http://localhost:3000          # add --slow for the 60 s offline check
 ```
 
+`npm run chaos` is a failure drill (about 75 s, needs Docker). During a simulator run it kills the dispatch worker, cuts every Postgres connection and replaces Redis with an empty one, then checks that every order was assigned once and delivered. It uses its own Redis container and database and removes both.
+
 <!-- RESULTS -->
 
 ## Deploying to Railway

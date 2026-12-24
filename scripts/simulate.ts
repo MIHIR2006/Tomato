@@ -133,11 +133,15 @@ async function call(
 
 const retryable = (r: Reply) => r.status === 0 || r.status === 429 || r.status >= 500;
 
-/** Only for calls that are safe to repeat. */
+/**
+ * Only for calls that are safe to repeat: reads, order creation (same
+ * Idempotency-Key), the webhook (same event id) and status changes (checked by
+ * re-reading). Waits out about 12 s of a server, database or Redis restart.
+ */
 async function withRetry(send: () => Promise<Reply>): Promise<Reply> {
   let reply = await send();
-  for (let i = 0; i < 3 && retryable(reply) && Date.now() < workStop; i++) {
-    await sleep(500 * (i + 1));
+  for (let i = 0; i < 7 && retryable(reply) && Date.now() < workStop; i++) {
+    await sleep(Math.min(500 * (i + 1), 2000));
     reply = await send();
   }
   return reply;
@@ -165,7 +169,7 @@ async function ride(r: Rider, to: Point, ms: number): Promise<void> {
 async function moveStatus(orderId: string, token: string, status: string): Promise<boolean> {
   const reply = await withRetry(() => call('POST', `/orders/${orderId}/status`, { token, body: { status } }));
   if (reply.status === 200) return true;
-  const current = await call('GET', `/orders/${orderId}`, { token });
+  const current = await withRetry(() => call('GET', `/orders/${orderId}`, { token }));
   return current.status === 200 && current.body.status === status;
 }
 
@@ -182,16 +186,22 @@ async function deliver(r: Rider, o: Tracked): Promise<void> {
 }
 
 async function accept(r: Rider, offerId: string, o: Tracked): Promise<void> {
-  const reply = await call('POST', `/riders/${r.id}/offers/${offerId}/accept`, { token: r.token });
-  if (reply.status !== 200) {
-    if (reply.status !== 0 && reply.status < 500) return;
-    // The reply was lost: ask the order who it belongs to.
-    const current = await call('GET', `/orders/${o.id}`, { token: o.customer.token });
+  let lost = false;
+  for (let attempt = 1; ; attempt++) {
+    const reply = await call('POST', `/riders/${r.id}/offers/${offerId}/accept`, { token: r.token });
+    if (reply.status === 200) break;
+    // A refusal is final, unless an earlier attempt may have gone through.
+    if (!retryable(reply) && !lost) return;
+    lost = true;
+    // The reply was lost: ask the order who it belongs to before trying again.
+    const current = await withRetry(() => call('GET', `/orders/${o.id}`, { token: o.customer.token }));
     if (current.status !== 200) {
       unknownAccepts++;
       return;
     }
-    if (current.body.rider_id !== r.id) return;
+    if (current.body.rider_id === r.id) break;
+    if (current.body.rider_id || !retryable(reply) || attempt >= 5 || Date.now() >= workStop) return;
+    await sleep(500 * attempt);
   }
   o.accepted.push(r.id);
   o.assignedAt ??= Date.now();
