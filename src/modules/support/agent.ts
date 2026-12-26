@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../../config.ts';
 import type { OrderStatus } from '../../db/schema.ts';
 import { redis } from '../../redis.ts';
+import { geminiClient } from './gemini.ts';
 import { guardAnswer } from './guard.ts';
 import { runTool, TOOLS, type OrderFacts } from './tools.ts';
 
@@ -15,7 +16,7 @@ let injected: SupportClient | undefined;
 let timeoutMs = 8_000;
 let real: SupportClient | undefined;
 
-/** For tests: replaces the Anthropic client. Call with no argument to restore. */
+/** For tests: replaces the model client. Call with no argument to restore. */
 export function setSupportClient(client?: SupportClient, ms = 8_000): void {
   injected = client;
   timeoutMs = ms;
@@ -23,6 +24,7 @@ export function setSupportClient(client?: SupportClient, ms = 8_000): void {
 
 function getClient(): SupportClient | undefined {
   if (injected) return injected;
+  if (config.GEMINI_API_KEY) return (real ??= geminiClient(config.GEMINI_API_KEY));
   if (!config.ANTHROPIC_API_KEY) return undefined;
   return (real ??= new Anthropic({ apiKey: config.ANTHROPIC_API_KEY, maxRetries: 0 }));
 }
@@ -59,7 +61,7 @@ export async function askModel(question: string, facts: OrderFacts): Promise<{ a
       const res = await Promise.race([
         client.messages.create(
           {
-            model: config.SUPPORT_MODEL,
+            model: config.SUPPORT_MODEL ?? (config.GEMINI_API_KEY ? 'gemini-helium' : 'claude-haiku-5-5'),
             max_tokens: 2000,
             output_config: { effort: 'low' },
             system: system(facts.status),

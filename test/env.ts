@@ -19,4 +19,5 @@ process.env.EVAL_HOOKS_ENABLED = 'true';
 process.env.RATE_LIMIT_MAX ??= '100000';
 process.env.RATE_LIMIT_SUPPORT_MAX ??= '100000';
 process.env.RATE_LIMIT_AUTH_MAX ??= '100000';
+delete process.env.GEMINI_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;

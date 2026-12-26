@@ -19,7 +19,9 @@ const Env = z.object({
   WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().default(300),
   EVAL_HOOKS_ENABLED: flag,
   ANTHROPIC_API_KEY: z.string().optional().transform((v) => v || undefined),
-  SUPPORT_MODEL: z.string().default('claude-haiku-5-5'),
+  GEMINI_API_KEY: z.string().optional().transform((v) => v || undefined),
+  // Default: gemini-helium with a Gemini key, else claude-haiku-5-5
+  SUPPORT_MODEL: z.string().optional().transform((v) => v || undefined),
   // Model calls per minute over all users: accounts are free, so a per-user limit does not cap the cost.
   SUPPORT_LLM_MAX_PER_MINUTE: z.coerce.number().int().default(60),
   ADMIN_EMAIL: z.string().optional().transform((v) => v || undefined),

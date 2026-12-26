@@ -41,6 +41,7 @@ const env: NodeJS.ProcessEnv = {
   PAYMENT_WEBHOOK_SECRET: SECRET,
   EVAL_HOOKS_ENABLED: 'true',
   PORT: String(API_PORT),
+  GEMINI_API_KEY: '',
   ANTHROPIC_API_KEY: '',
 };
 
