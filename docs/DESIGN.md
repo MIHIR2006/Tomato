@@ -103,7 +103,7 @@ One Node 24 deployable (TypeScript run directly by Node, no build step), Fastify
 - `POST /support/ask` (customer, admin) `{question | message | query | text, order_id? | orderId?}`. Without an id: the caller's most recent active order, else their latest; none at all: 404. Goes through `getOrderFor`, so nobody can ask about another customer's order.
 - Response `{answer, order_id, status, eta_minutes, delay: {is_late, reason, minutes_late, explanation}, tools_used: [], source: "llm" | "template"}`. `status` and the rest come from the database, never from the model.
 - Tools: `get_order_status`, `get_delay_reason`, bound on the server to the authorised order id; the model cannot pass another id.
-- Model `SUPPORT_MODEL` through `@anthropic-ai/sdk`, short timeout (8 s), few turns. The answer is checked afterwards: it must state the real status and must not claim another one; otherwise, and on any error or without `ANTHROPIC_API_KEY`, the template answer over the same tools is used.
+- Model `SUPPORT_MODEL` through Gemini (`gemini.ts`, when `GEMINI_API_KEY` is set) or `@anthropic-ai/sdk`, short timeout (8 s), few turns. The answer is checked afterwards: it must state the real status and must not claim another one; otherwise, and on any error or without a key, the template answer over the same tools is used.
 - `delay.ts` is pure and unit tested: from order, events, rider location and now to one of `ON_TIME, PAYMENT_PENDING, KITCHEN_DELAY, NO_RIDER_AVAILABLE, RIDER_NOT_RESPONDING, RIDER_DELAY_TO_RESTAURANT, RIDER_OFFLINE, DELIVERY_IN_TRAFFIC, CANCELLED` with evidence.
 - `GET /ops/delays?limit=` (admin): late or at-risk orders with reason, and `counts` per reason. `GET /ops/surge` (admin): `getSurge()`.
 

@@ -182,8 +182,9 @@ ETA is straight-line distance times a road factor at an average rider speed, plu
 | `PORT` | `3000` | HTTP port |
 | `ROLE` | `all` | `all`, `api` or `worker` |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | unset | seeds one admin on boot |
-| `ANTHROPIC_API_KEY` | unset | enables model-written support answers |
-| `SUPPORT_MODEL` | `claude-haiku-5-5` | model for support |
+| `GEMINI_API_KEY` | unset | enables model-written support answers through Gemini |
+| `ANTHROPIC_API_KEY` | unset | the same through Claude; Gemini wins when both are set |
+| `SUPPORT_MODEL` | `gemini-helium` or `claude-haiku-5-5`, by key | model for support |
 | `JWT_EXPIRES_IN` | `24h` | token lifetime |
 | `WEBHOOK_TOLERANCE_SECONDS` | `300` | accepted signature age |
 | `RIDER_OFFLINE_AFTER_MS` | `60000` | silence before a rider is offline |
@@ -293,7 +294,7 @@ The two warnings are deliberate. A restaurant posting ACCEPTED on an order that 
    EVAL_HOOKS_ENABLED=true
    ADMIN_EMAIL=<optional>
    ADMIN_PASSWORD=<optional>
-   ANTHROPIC_API_KEY=<optional>
+   GEMINI_API_KEY=<optional>
    ```
 
 5. Under Networking, generate a public domain. Check `https://<domain>/health` and `https://<domain>/docs`.
@@ -306,7 +307,7 @@ The server listens on `::` and the Redis client uses `family: 0`, so IPv4 and IP
 - Payment success moves an order to ACCEPTED by itself. A restaurant posting ACCEPTED afterwards is an acknowledgement, recorded once.
 - Item prices come from the request because the brief has no menu service. A missing price counts as 100. The total is computed on the server.
 - `POST /api/eval/actors` is unauthenticated, as the test hook requires. Switch `EVAL_HOOKS_ENABLED` off outside evaluation. That also removes `/demo`.
-- Without `ANTHROPIC_API_KEY`, `/api/support/ask` answers from templates over the same order tools. With a key, the model's answer is checked against the real status and replaced by the template if it does not match. Status, ETA and delay reason always come from the database.
+- Without `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`, `/api/support/ask` answers from templates over the same order tools. With a key, the model's answer is checked against the real status and replaced by the template if it does not match. Status, ETA and delay reason always come from the database.
 - Rate limits per address read `X-Real-IP`, which Railway's edge is documented to set. Behind another proxy, make sure it sets or strips that header, because otherwise clients can choose their own address.
 - The order tables double as the outbox: a READY order with no rider is picked up again by the sweeper, so a lost queue job delays it but does not lose it.
 - Cancelling a paid order marks it `REFUND_PENDING`; the mock provider has no refund call.
