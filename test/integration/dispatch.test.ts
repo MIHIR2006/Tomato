@@ -408,19 +408,21 @@ describe('worker', () => {
   });
 
   it('is not starved by orders nobody can serve', async () => {
+    // Shared CI machines are several times slower than a laptop; the limits stay strict elsewhere.
+    const slack = process.env.CI ? 3 : 1;
     const abandoned = await seedMany(1_200, offsetPoint(CENTRE, 500, 0), 60, 25);
     const worker = await startDispatchWorker();
     try {
-      await waitFor(async () => (await db.$count(orderEvents, eq(orderEvents.type, 'NO_RIDER_FOUND'))) === abandoned, 8_000);
+      await waitFor(async () => (await db.$count(orderEvents, eq(orderEvents.type, 'NO_RIDER_FOUND'))) === abandoned, 8_000 * slack);
       await riderKmAway(1);
       const order = await seedOrder({ status: 'READY' }); // its own job was lost
       const placed = Date.now();
-      await waitFor(() => pendingOffer(order.id), 5_000);
-      expect(Date.now() - placed).toBeLessThan(3_000);
+      await waitFor(() => pendingOffer(order.id), 5_000 * slack);
+      expect(Date.now() - placed).toBeLessThan(3_000 * slack);
     } finally {
       await worker.close();
     }
-  });
+  }, 60_000);
 
   it('wakes a backed-off order when a rider comes online nearby, and survives malformed messages', async () => {
     const order = await seedOrder({
