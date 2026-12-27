@@ -4,11 +4,14 @@ Backend for food order dispatch and live tracking in one city. When an order is 
 
 Node 24 (runs the TypeScript directly, no build step), Fastify 5, Zod 4, Postgres 17 with Drizzle, Redis 7, BullMQ. One deployable; `ROLE=api|worker|all` splits it if needed.
 
+**Live: https://tomato-production-7e42b002.up.railway.app** ([demo](https://tomato-production-7e42b002.up.railway.app/demo), [API docs](https://tomato-production-7e42b002.up.railway.app/docs), [guarantees checked in the live database](https://tomato-production-7e42b002.up.railway.app/api/ops/invariants))
+
 - Live demo: `/demo` (a city you can start with one click, while `EVAL_HOOKS_ENABLED=true`)
 - Proof of the guarantees, computed from the database on each call: `/api/ops/invariants`
 - API docs (OpenAPI): `/docs`
 - Health: `/health`, metrics: `/metrics` (Prometheus)
-- Design and module contracts: [docs/DESIGN.md](docs/DESIGN.md)
+- Architecture, data model and trade-offs: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Module contracts: [docs/DESIGN.md](docs/DESIGN.md)
 
 ![High-level design: customers, restaurants and riders call one Node server; a queue worker finds riders in Redis, and Postgres decides every assignment](docs/high-level-design.png)
 
@@ -33,7 +36,33 @@ Or everything in containers:
 docker compose --profile app up --build
 ```
 
-The API listens on `http://localhost:3000`. Database migrations run on boot.
+The API listens on `http://localhost:3000`. Database migrations run on boot. The settings you need are explained in [.env.example](.env.example); optional ones, with their defaults, are in [src/config.ts](src/config.ts).
+
+## Test logins
+
+There are no shared passwords. One call creates a rider, a restaurant and a customer and returns a token for each, valid for 24 hours:
+
+```bash
+curl -X POST https://tomato-production-7e42b002.up.railway.app/api/eval/actors -H 'content-type: application/json' \
+  -d '{"riders":1,"restaurants":1,"customers":1,"near":{"lat":12.9716,"lng":77.5946},"rider_capacity":2}'
+```
+
+Send a token as `Authorization: Bearer <token>`, or paste it under **Authorize** in `/docs`. For a login with email and password, use `POST /api/auth/register` and then `POST /api/auth/login`. An admin account is created at start from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and cannot be registered.
+
+## Feature status
+
+| Requirement | Status |
+|---|---|
+| M1 Auth, roles, validation, one error format | Done |
+| M2 Order state machine, idempotent creation | Done |
+| M3 Rider locations in Redis, offline after 60 s | Done |
+| M4 Dispatch to the nearest rider, 30 s to accept, safe in parallel | Done |
+| M5 Live tracking with ETA | Done. The ETA uses distance and average speed, not traffic |
+| M6 Signed, idempotent payment webhook | Done, with a mock provider |
+| M7 AI support and delay reasons | Done. Uses Gemini through tool calls; when the model is slow, busy or wrong, a template answers from the same order data |
+| G1 Tests for dispatch races | Done |
+| G2 Simulator | Done |
+| Bonus: batching, surge-aware assignment, rate limiting | Done |
 
 ## Architecture
 
@@ -183,3 +212,22 @@ node scripts/evaluate.ts --base http://localhost:3000          # add --slow for 
 ```
 
 `npm run chaos` is a failure drill (about 75 s, needs Docker). During a simulator run it kills the dispatch worker, cuts every Postgres connection and replaces Redis with an empty one, then checks that every order was assigned once and delivered. It uses its own Redis container and database and removes both.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Simulator on the live server: 100 riders, 300 orders in 2 minutes | 300 delivered, no double assignment |
+| Same run on one laptop, food ready to rider assigned | p50 0.60 s, max 1.23 s |
+| `evaluate.ts` on the live server | 147 pass, 3 warnings, 0 fail |
+| `npm test` | 516 tests pass |
+| `npm run chaos`: worker killed, Postgres cut off, Redis emptied | 120 of 120 orders delivered |
+
+## AI usage log
+
+| Tool | Used for |
+|---|---|
+| Claude Code (Anthropic) | Writing most of the code, tests, scripts, demo page, diagrams and documentation, from the brief and my direction. Several agents worked on separate modules in parallel, and others reviewed the result. |
+| Gemini API (Google) | Part of the product: writes support answers at run time, from tool calls over real order data |
+
+AI-written code was checked with the automated tests, a simulator that verifies the guarantees over HTTP, an acceptance suite written from the brief alone, and a failure drill.
