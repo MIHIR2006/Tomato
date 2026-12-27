@@ -10,6 +10,10 @@ Node 24 (runs the TypeScript directly, no build step), Fastify 5, Zod 4, Postgre
 - Health: `/health`, metrics: `/metrics` (Prometheus)
 - Design and module contracts: [docs/DESIGN.md](docs/DESIGN.md)
 
+![High-level design: customers, restaurants and riders call one Node server; a queue worker finds riders in Redis, and Postgres decides every assignment](docs/high-level-design.png)
+
+Follow the numbers 1 to 8 for the life of one order. Editable in Excalidraw: [high-level design](docs/high-level-design.excalidraw), [system design with the three guarantees](docs/system-design.excalidraw).
+
 ![The live demo: riders on the streets of Ahmedabad, every order as a ticket, and both guarantees](docs/demo.png)
 
 ## Quick start
