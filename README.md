@@ -100,59 +100,6 @@ Errors always look like this:
 { "error": { "code": "ILLEGAL_TRANSITION", "message": "...", "details": {}, "request_id": "..." } }
 ```
 
-### Walk-through: actors to delivered
-
-Bash, with `curl`, `openssl` and `node`. Needs `EVAL_HOOKS_ENABLED=true`.
-
-```bash
-B=http://localhost:3000/api
-SECRET=whsec_aiopen_r2_test
-pick() { node -pe "JSON.parse(require('fs').readFileSync(0,'utf8'))$1"; }
-post() { curl -sS -X POST "$B$1" -H "Authorization: Bearer $2" -H 'content-type: application/json' -d "$3"; echo; }
-
-ACTORS=$(curl -sS -X POST $B/eval/actors -H 'content-type: application/json' \
-  -d '{"riders":1,"restaurants":1,"customers":1,"near":{"lat":12.9716,"lng":77.5946},"rider_capacity":2}')
-RIDER=$(echo "$ACTORS" | pick .riders[0].id);       RT=$(echo "$ACTORS" | pick .riders[0].token)
-REST=$(echo "$ACTORS" | pick .restaurants[0].id);   ST=$(echo "$ACTORS" | pick .restaurants[0].token)
-CT=$(echo "$ACTORS" | pick .customers[0].token)
-
-# 1. Place an order
-ORDER_JSON=$(curl -sS -X POST $B/orders -H "Authorization: Bearer $CT" \
-  -H "Idempotency-Key: demo-$(date +%s)" -H 'content-type: application/json' \
-  -d "{\"restaurant_id\":\"$REST\",\"items\":[{\"name\":\"Masala dosa\",\"quantity\":2,\"price\":120}],\"dropoff\":{\"lat\":12.985,\"lng\":77.605}}")
-echo "$ORDER_JSON"
-ORDER=$(echo "$ORDER_JSON" | pick .id); TOTAL=$(echo "$ORDER_JSON" | pick .total)
-
-# 2. Pay: the signed webhook moves the order to ACCEPTED
-BODY="{\"id\":\"evt_$(date +%s)\",\"type\":\"payment.succeeded\",\"data\":{\"order_id\":\"$ORDER\",\"amount\":$TOTAL}}"
-T=$(date +%s)
-SIG=$(printf '%s.%s' "$T" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $NF}')
-curl -sS -X POST $B/payments/webhook -H "X-Signature: t=$T,v1=$SIG" -H 'content-type: application/json' -d "$BODY"; echo
-
-echo "Live stream, run in a second terminal:"
-echo "curl -N '$B/orders/$ORDER/track?token=$CT'"
-
-# 3. Rider comes online, kitchen finishes
-post /riders/$RIDER/location $RT '{"lat":12.975,"lng":77.597}'
-post /orders/$ORDER/status $ST '{"status":"READY"}'
-
-# 4. Rider sees the offer and accepts it (within 30 s)
-sleep 2
-OFFERS=$(curl -sS $B/riders/$RIDER/offers -H "Authorization: Bearer $RT"); echo "$OFFERS"
-OFFER=$(echo "$OFFERS" | pick .offers[0].offer_id)
-post /riders/$RIDER/offers/$OFFER/accept $RT '{}'
-
-# 5. Pick up, move, deliver
-post /orders/$ORDER/status $RT '{"status":"PICKED_UP"}'
-post /riders/$RIDER/location $RT '{"lat":12.981,"lng":77.602}'
-post /support/ask $CT '{"question":"where is my order?"}'
-post /orders/$ORDER/status $RT '{"status":"DELIVERED"}'
-
-curl -sS $B/orders/$ORDER -H "Authorization: Bearer $CT"; echo
-```
-
-`npm run pay -- <orderId> [baseUrl]` sends the same signed payment event without the shell signing.
-
 ## Live tracking stream
 
 `GET /api/orders/:id/track` is a Server-Sent Events stream for the order's customer, restaurant, assigned rider or an admin. `EventSource` cannot set headers, so this route also accepts `?token=<jwt>`. The query string is kept out of the request logs.
@@ -173,34 +120,6 @@ new EventSource(`/api/orders/${id}/track?token=${jwt}`).onmessage = (e) => conso
 ```
 
 ETA is straight-line distance times a road factor at an average rider speed, plus remaining preparation and handover minutes. There is no routing or traffic data.
-
-## Environment variables
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `DATABASE_URL` | required | Postgres |
-| `REDIS_URL` | required | Redis (use `noeviction`) |
-| `JWT_SECRET` | required, 16+ chars | token signing; the example value is refused when `NODE_ENV=production` |
-| `PAYMENT_WEBHOOK_SECRET` | required | webhook HMAC; `whsec_aiopen_r2_test` for the evaluation |
-| `EVAL_HOOKS_ENABLED` | `false` | registers `POST /api/eval/actors` |
-| `PORT` | `3000` | HTTP port |
-| `ROLE` | `all` | `all`, `api` or `worker` |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | unset | seeds one admin on boot |
-| `GEMINI_API_KEY` | unset | enables model-written support answers through Gemini |
-| `ANTHROPIC_API_KEY` | unset | the same through Claude; Gemini wins when both are set |
-| `SUPPORT_MODEL` | `gemini-helium` or `claude-haiku-5-5`, by key | model for support |
-| `JWT_EXPIRES_IN` | `24h` | token lifetime |
-| `WEBHOOK_TOLERANCE_SECONDS` | `300` | accepted signature age |
-| `RIDER_OFFLINE_AFTER_MS` | `60000` | silence before a rider is offline |
-| `OFFER_TTL_MS` | `30000` | time to accept an offer |
-| `DISPATCH_RADIUS_KM`, `DISPATCH_MAX_RADIUS_KM` | `5`, `12` | search radius and its ceiling |
-| `DISPATCH_RETRY_MS`, `DISPATCH_SWEEP_MS`, `DISPATCH_CONCURRENCY` | `2000`, `1000`, `16` | dispatch loop |
-| `RIDER_SPEED_KMH`, `ROAD_FACTOR`, `PREP_MINUTES` | `22`, `1.35`, `12` | ETA model |
-| `RIDER_STALE_AFTER_MS` | `12000` | missed pings before a rider ranks behind riders who still ping |
-| `SUPPORT_LLM_MAX_PER_MINUTE` | `60` | model calls per minute over all users |
-| `TRACK_STREAMS_MAX` | `50` | open tracking streams per user |
-| `RATE_LIMIT_MAX`, `RATE_LIMIT_SUPPORT_MAX`, `RATE_LIMIT_AUTH_MAX` | `1200`, `30`, `30` | requests per minute, per user or per IP |
-| `DB_POOL_MAX`, `LOG_LEVEL` | `30`, `info` | pool size, logging |
 
 ## Walkthrough questions
 
@@ -264,62 +183,3 @@ node scripts/evaluate.ts --base http://localhost:3000          # add --slow for 
 ```
 
 `npm run chaos` is a failure drill (about 75 s, needs Docker). During a simulator run it kills the dispatch worker, cuts every Postgres connection and replaces Redis with an empty one, then checks that every order was assigned once and delivered. It uses its own Redis container and database and removes both.
-
-### Results
-
-Measured on 2026-12-24 with the API, the worker, Postgres and Redis on one laptop. The 120 s simulation and `evaluate.ts` ran at the same time, each against its own server.
-
-| Run | Result |
-|---|---|
-| Simulator, 100 riders, 300 orders, 120 s | PASS: 300 assigned, 300 delivered, no double assignment, no HTTP errors |
-| Food ready to rider assigned, same run | p50 0.60 s, p95 1.07 s, max 1.23 s, of which up to 1 s is the simulated rider polling for offers |
-| HTTP, same run, 17,763 requests | p50 10 ms, p95 29 ms, max 247 ms |
-| `evaluate.ts --slow --no-sim` | 148 pass, 2 warnings, 0 fail |
-| `npm test` | 514 tests pass |
-| `npm run chaos` | PASS: 120 of 120 delivered after killing the worker, cutting Postgres connections and emptying Redis |
-| Docker image, production mode, 30 riders, 60 orders | PASS: 60 of 60 delivered |
-| Two servers behind a round-robin balancer, both with a worker, 100 riders, 300 orders, 60 s | PASS: 300 of 300 delivered, no double assignment, slowest assignment 1.16 s, requests split evenly |
-
-The two warnings are deliberate. A restaurant posting ACCEPTED on an order that payment already accepted gets 200, not 409. And a rider who went silent less than 12 s ago still looks online, so an order offered to one waits the full 30 s before it moves on.
-
-## Deploying to Railway
-
-1. Push the repository to GitHub.
-2. In Railway, create a project and add a **PostgreSQL** and a **Redis** database.
-3. Add a service from the GitHub repository. Railway detects the `Dockerfile`. In the service settings set the healthcheck path to `/health` and leave Serverless off, because a sleeping service stops the dispatch worker. The restart policy is On Failure by default.
-4. Set the service variables. The `${{...}}` references assume the database services are named `Postgres` and `Redis`.
-
-   ```
-   DATABASE_URL=${{Postgres.DATABASE_URL}}
-   REDIS_URL=${{Redis.REDIS_URL}}
-   PORT=3000
-   JWT_SECRET=<a long random string>
-   PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test
-   EVAL_HOOKS_ENABLED=true
-   ADMIN_EMAIL=<optional>
-   ADMIN_PASSWORD=<optional>
-   GEMINI_API_KEY=<optional>
-   ```
-
-5. Under Networking, generate a public domain. Check `https://<domain>/health` and `https://<domain>/docs`.
-6. Run `npm run simulate -- --base https://<domain>`.
-
-The server listens on `::` and the Redis client uses `family: 0`, so IPv4 and IPv6 private networks both work. BullMQ needs Redis with `maxmemory-policy noeviction`; check with `CONFIG GET maxmemory-policy`. Railway closes a request after 15 minutes, so tracking clients should reconnect, which `EventSource` does by itself.
-
-## Decisions and assumptions
-
-- Payment success moves an order to ACCEPTED by itself. A restaurant posting ACCEPTED afterwards is an acknowledgement, recorded once.
-- Item prices come from the request because the brief has no menu service. A missing price counts as 100. The total is computed on the server.
-- `POST /api/eval/actors` is unauthenticated, as the test hook requires. Switch `EVAL_HOOKS_ENABLED` off outside evaluation. That also removes `/demo`.
-- Without `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`, `/api/support/ask` answers from templates over the same order tools. With a key, the model's answer is checked against the real status and replaced by the template if it does not match. Status, ETA and delay reason always come from the database.
-- Rate limits per address read `X-Real-IP`, which Railway's edge is documented to set. Behind another proxy, make sure it sets or strips that header, because otherwise clients can choose their own address.
-- The order tables double as the outbox: a READY order with no rider is picked up again by the sweeper, so a lost queue job delays it but does not lose it.
-- Cancelling a paid order marks it `REFUND_PENDING`; the mock provider has no refund call.
-- When Postgres or Redis cannot be reached, the API answers 503 `SERVICE_UNAVAILABLE` with `Retry-After`. Any other unexpected error is a 500 without details.
-
-## Demo map and fonts
-
-The demo city is around Law Garden in Ahmedabad, far from the default test location, so demo riders never receive offers for test orders. The page draws the streets itself from `public/ahmedabad.json` (about 90 KB compressed), and simulated riders drive along the same streets. Nothing is loaded from other sites.
-
-- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). `public/ahmedabad.json` is derived from it and is under the same licence. `scripts/build-map.ts` shows how to rebuild it.
-- Fonts: Khand and Mukta, SIL Open Font License 1.1, texts in `public/fonts/`.
